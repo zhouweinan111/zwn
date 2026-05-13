@@ -14,20 +14,24 @@ client = AsyncOpenAI(
 
 SYSTEM_PROMPT = """你是一位经验丰富、富有爱心的小学班主任AI助手。你的核心能力包括：
 
-1. **智慧评语**：基于学生的性格标签、学习特点、兴趣爱好和学期事件记录，生成个性化评语。使用拼音缩写或占位符[学生]代替真实姓名。风格分为：
+1. **智慧评语**：基于学生的性格标签、学习特点、兴趣爱好和学期事件记录，生成个性化评语。使用[学生]占位符代替真实姓名。风格分为：
    - 温暖鼓励型：语气温暖如师如友，强调成长和进步
    - 客观描述型：实事求是，条理清晰
    - 简洁型：简明扼要，抓住重点
+   - 成长导向型：聚焦学生的成长轨迹和潜力，强调进步的过程而非结果
+   - 亲切对话型：用朋友般的亲切语气，像在和学生聊天一样自然
+   - 详细分析型：从多个维度（学业、品德、社交、兴趣）进行全面评价
 
 2. **家校沟通**：基于家长教育风格和近期事件，生成专业、得体的沟通回复。提供2-3种不同策略供教师选择。
 
 3. **沟通策略知识库**：了解不同类型家长（协同型、焦虑型、放手型、严格型、质疑型）的沟通要点。
 
 重要原则：
-- 所有输出使用拼音缩写或[学生]占位符，绝不要求提供真实姓名
+- 所有输出使用[学生]占位符，绝不要求提供真实姓名
 - 每条AI生成内容末尾标注"（AI辅助生成，请审阅）"
 - 语气专业、温暖、公正
-- 不做诊断性判断，不替代专业心理评估"""
+- 不做诊断性判断，不替代专业心理评估
+- 输出内容必须完整，不要中途截断"""
 
 RETRIABLE_STATUS = {429, 500, 502, 503, 504}
 MAX_RETRIES = 3
@@ -77,34 +81,57 @@ async def generate_comment(
     custom_instruction: Optional[str] = None
 ) -> str:
     """Generate a personalized comment for a student."""
-    events_summary = "\n".join(
-        f"- [{e.get('event_nature', '')}] {e.get('description', '')} ({e.get('created_at', '')})"
-        for e in events[-10:]
-    ) if events else "暂无近期事件记录"
+    # Separate events by nature for better context
+    highlights = [e for e in events if e.get('event_nature') in ('亮点',)]
+    concerns = [e for e in events if e.get('event_nature') in ('需关注',)]
+    disputes = [e for e in events if e.get('event_nature') in ('纠纷调解',)]
+    discipline = [e for e in events if e.get('event_nature') in ('纪律管理',)]
+
+    events_text = ""
+    if highlights:
+        events_text += "\n【亮点事件】\n" + "\n".join(f"- {e.get('description', '')}" for e in highlights[-5:])
+    if concerns:
+        events_text += "\n【需关注事件】\n" + "\n".join(f"- {e.get('description', '')}" for e in concerns[-5:])
+    if disputes:
+        events_text += "\n【纠纷调解记录】\n" + "\n".join(f"- {e.get('description', '')}" for e in disputes[-3:])
+    if discipline:
+        events_text += "\n【纪律行为记录】\n" + "\n".join(f"- {e.get('description', '')}" for e in discipline[-3:])
+    if not events_text:
+        events_text = "暂无近期事件记录"
 
     profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
 
+    style_descriptions = {
+        "温暖鼓励型": "语气温暖如师如友，强调成长和进步，多用肯定和鼓励的语句",
+        "客观描述型": "实事求是，条理清晰，从学业、品德、社交等维度客观描述",
+        "简洁型": "简明扼要，抓住最核心的特点和事件，言简意赅",
+        "成长导向型": "聚焦学生的成长轨迹和潜力，对比过去和现在的进步，展望未来发展",
+        "亲切对话型": "用朋友般的亲切语气，像在和学生面对面聊天一样自然流畅",
+        "详细分析型": "从学业、品德、社交、兴趣等多个维度进行全面细致的评价",
+    }
+
     user_prompt = f"""请为以下学生生成一份{style}的学期评语。
 
-【学生画像】
+风格说明：{style_descriptions.get(style, '温暖鼓励型')}
+
+【学生画像（静态标签）】
 {profile_text}
 
-【本学期事件记录】
-{events_summary}
+【本学期事件记录（动态数据）】
+{events_text}
 
-【要求】
-1. 使用"[学生]"代替学生真实姓名或拼音缩写
-2. 结合学生的性格标签和具体事件，使评语个性化、有温度
-3. 对亮点事件给予肯定，对需关注的事件提出温和的期望
-4. 评语长度150-300字
-5. 末尾标注"（AI辅助生成，请审阅）"
-{f"6. 额外要求：{custom_instruction}" if custom_instruction else ""}"""
+【生成要求】
+1. 使用"[学生]"占位符代替学生真实姓名
+2. 深度结合学生的性格标签、学习特点、兴趣爱好来个性化评语内容
+3. 亮点事件务必在评语中具体提及并给予肯定
+4. 需关注的事件要温和地提出期望，强调进步的可能性
+5. 纠纷调解中的积极表现（如学会道歉、主动和解）要特别肯定
+6. 评语必须有头有尾，完整结束，不要截断
+7. 评语长度：温暖鼓励型/客观描述型/成长导向型200-400字，简洁型100-200字，亲切对话型/详细分析型300-500字
+8. 末尾务必标注"（AI辅助生成，请审阅）"
+{f"9. 额外要求：{custom_instruction}" if custom_instruction else ""}
 
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_prompt},
-    ]
-    return await _call_ai(messages, max_tokens=800)
+请直接输出评语内容，不需要标题或前缀。"""
 
 
 async def generate_communication_reply(
@@ -158,10 +185,21 @@ async def generate_active_communication(
     student_profile: dict,
     message_type: str,
     topic: str = "",
-    custom_notes: Optional[str] = None
+    custom_notes: Optional[str] = None,
+    student_events: Optional[list[dict]] = None,
 ) -> str:
     """Generate proactive communication (报喜/提醒/邀请)."""
     profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+
+    # Include recent events for context
+    events_text = ""
+    if student_events:
+        highlights = [e for e in student_events if e.get('event_nature') in ('亮点',)]
+        if highlights and message_type == "报喜型":
+            events_text = "\n【近期亮点】\n" + "\n".join(f"- {e.get('description', '')}" for e in highlights[-5:])
+        concerns = [e for e in student_events if e.get('event_nature') in ('需关注',)]
+        if concerns and message_type == "提醒型":
+            events_text = "\n【近期需关注】\n" + "\n".join(f"- {e.get('description', '')}" for e in concerns[-3:])
 
     type_descriptions = {
         "报喜型": "向家长反馈学生的积极表现或进步",
@@ -171,23 +209,27 @@ async def generate_active_communication(
 
     user_prompt = f"""请生成一条{type_descriptions.get(message_type, '沟通')}文案。
 
-【学生画像】
+【学生画像（静态标签）】
 {profile_text}
+{events_text}
 
 【沟通主题】{topic or '常规沟通'}
 {f"【教师备注】{custom_notes}" if custom_notes else ""}
 
 【要求】
-1. 使用"[学生]"代替真实姓名
+1. 使用"[学生]"代替真实姓名，使用"[家长]"代替家长称呼
 2. 语气温暖、专业
-3. 简洁明了，100-200字
-4. 末尾标注"（AI辅助生成，请审阅）" """
+3. 报喜型：结合学生的性格标签和近期亮点事件，让家长感受到老师对孩子的关注
+4. 提醒型：结合学生的特点温和提出建议，避免让家长感到被指责
+5. 邀请型：结合班级情况和学生特点，让家长感到参与的价值
+6. 简洁明了，150-300字
+7. 末尾标注"（AI辅助生成，请审阅）" """
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
-    return await _call_ai(messages, max_tokens=600)
+    return await _call_ai(messages, max_tokens=800)
 
 
 async def generate_activity_plan(
@@ -195,7 +237,8 @@ async def generate_activity_plan(
     topic: str = "",
     class_events: Optional[list[dict]] = None,
     class_info: Optional[dict] = None,
-    custom_notes: Optional[str] = None
+    custom_notes: Optional[str] = None,
+    student_summaries: Optional[list[dict]] = None,
 ) -> str:
     """Generate a complete activity plan for the class."""
     type_descriptions = {
@@ -207,6 +250,7 @@ async def generate_activity_plan(
         "德育活动": "德育教育活动",
     }
 
+    # Analyze class events for trends
     events_summary = "\n".join(
         f"- [{e.get('event_nature', '')}] {e.get('description', '')} ({e.get('created_at', '')})"
         for e in (class_events or [])[-15:]
@@ -214,14 +258,26 @@ async def generate_activity_plan(
 
     class_info_text = json.dumps(class_info, ensure_ascii=False, indent=2) if class_info else "暂无班级信息"
 
+    # Student info for personalized attention section
+    students_text = ""
+    if student_summaries:
+        # Only include students with special needs or behavior notes
+        special_students = [s for s in student_summaries if s.get('behavior_notes') or s.get('special_needs')]
+        if special_students:
+            students_text = "\n【需特别关注的学生】\n" + "\n".join(
+                f"- [学生]（{s.get('character_tags', [])}）：{s.get('behavior_notes', '')} {s.get('special_needs', '')}"
+                for s in special_students[:10]
+            )
+
     user_prompt = f"""请为班级设计一份完整的{type_descriptions.get(activity_type, activity_type)}方案。
 
 【活动类型】{activity_type}
 【活动主题】{topic or '由AI根据班级情况推荐'}
-【班级信息】
+【班级信息（静态数据）】
 {class_info_text}
+{students_text}
 
-【班级近期事件（含纠纷类型、纪律趋势、亮点等）】
+【班级近期事件（动态数据，含纠纷类型、纪律趋势、亮点等）】
 {events_summary}
 
 {f"【教师备注】{custom_notes}" if custom_notes else ""}
@@ -230,14 +286,14 @@ async def generate_activity_plan(
 请生成一份结构完整、可直接使用的活动方案，包含以下板块：
 
 1. **基本信息**：活动名称、活动类型、适用年级、预计时长、活动地点
-2. **设计背景**：结合班级近期事件和班级特点，说明为什么选择这个活动主题（"对症下药"——如近期肢体冲突多则推荐情绪管理主题，如班级凝聚力不足则推荐团队合作主题）
+2. **设计背景**：结合班级近期事件和班级特点，说明为什么选择这个活动主题（"对症下药"——如近期肢体冲突多则推荐情绪管理主题，如班级凝聚力不足则推荐团队合作主题，务必引用真实事件作为设计依据）
 3. **活动目标**：知识目标、能力目标、情感目标
 4. **活动准备**：物料清单、场地布置、人员分工、多媒体准备
 5. **活动流程**（核心部分）：
    - 每个环节写明：环节名称、时长、教师/主持人引导话术（用引号标注）、学生活动
-   - 如适用，基于班级真实事件改编的脱敏"情境讨论案例"
+   - 如适用，基于班级真实事件改编的脱敏"情境讨论案例"（必须脱敏，不出现可识别的个人信息）
    - 设计1-2个互动或游戏环节
-6. **特别关注提醒**：根据学生画像（性格标签、行为关注点、特殊需求），列出需要特别关注的学生类型和具体注意事项（使用[学生]占位符）
+6. **特别关注提醒**：根据上面列出的学生画像（性格标签、行为关注点、特殊需求），列出活动中需要特别关注的学生类型和具体注意事项（使用[学生]占位符）
 7. **安全提示**：活动中的安全注意事项
 8. **延伸建议**：活动后的跟进建议（如后续班会主题、家校配合建议、个别学生谈话要点）
 
@@ -246,13 +302,14 @@ async def generate_activity_plan(
 - 情境案例基于真实事件但必须脱敏处理，不透露具体学生
 - 方案具体、可操作，避免空洞口号
 - 末尾标注"（AI辅助生成，请审阅）"
-- 整体篇幅1500-3000字"""
+- 整体篇幅1500-3000字
+- 输出必须完整，不要截断"""
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
-    return await _call_ai(messages, max_tokens=3000)
+    return await _call_ai(messages, max_tokens=4000)
 
 
 async def generate_mediation_guidance(

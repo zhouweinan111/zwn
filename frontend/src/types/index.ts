@@ -104,7 +104,7 @@ export const EVENT_TYPES: Record<string, string> = {
   '纪律': '纪律行为事件',
 };
 
-export const COMMENT_STYLES = ['温暖鼓励型', '客观描述型', '简洁型'];
+export const COMMENT_STYLES = ['温暖鼓励型', '客观描述型', '简洁型', '成长导向型', '亲切对话型', '详细分析型'];
 
 export const COMMUNICATION_TYPES = ['报喜型', '提醒型', '邀请型'];
 

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
-from models import Event, ClassInfo, ActivityPlan
+from models import Event, ClassInfo, ActivityPlan, Student
 from schemas import ActivityRequest
 from services.ai_service import generate_activity_plan
 from services.archive_service import get_class_timeline
@@ -43,12 +43,27 @@ async def generate_activity(data: ActivityRequest, db: AsyncSession = Depends(ge
         for e in reversed(events)
     ]
 
+    # Get student summaries for personalized attention
+    students_result = await db.execute(select(Student))
+    students = students_result.scalars().all()
+    student_summaries = [
+        {
+            "name": s.name,
+            "character_tags": s.character_tags or [],
+            "behavior_notes": s.behavior_notes or "",
+            "special_needs": s.special_needs or "",
+            "social_tags": s.social_tags or [],
+        }
+        for s in students
+    ]
+
     plan_text = await generate_activity_plan(
         activity_type=data.activity_type,
         topic=data.topic,
         class_events=class_events,
         class_info=class_info,
         custom_notes=data.custom_notes,
+        student_summaries=student_summaries,
     )
 
     # Save to database

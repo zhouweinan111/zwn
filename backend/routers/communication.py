@@ -57,11 +57,13 @@ async def generate_active(data: ActiveCommunicationRequest, db: AsyncSession = D
     if not profile:
         raise HTTPException(status_code=404, detail="学生不存在")
 
+    student_events = profile.pop("events", []) if profile else []
     result = await generate_active_communication(
         student_profile=profile,
         message_type=data.message_type,
         topic=data.topic,
         custom_notes=data.custom_notes,
+        student_events=student_events,
     )
 
     semester_id = await get_active_semester_id(db)
