@@ -1,0 +1,90 @@
+from datetime import datetime
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy.orm import relationship
+from database import Base
+
+
+class Student(Base):
+    __tablename__ = "students"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pinyin_initials = Column(String(20), unique=True, nullable=False)
+    gender = Column(String(10), default="")
+    role = Column(String(50), default="")
+    character_tags = Column(JSON, default=list)
+    interests = Column(JSON, default=list)
+    learning_profile = Column(JSON, default=dict)
+    social_tags = Column(JSON, default=list)
+    behavior_notes = Column(Text, default="")
+    special_needs = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    parents = relationship("Parent", back_populates="student", cascade="all, delete-orphan")
+
+
+class Parent(Base):
+    __tablename__ = "parents"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
+    pinyin_initials = Column(String(30), default="")  # 关系+拼音缩写，如"妈妈zs"
+    relation_type = Column(String(50), default="")
+    education_style = Column(String(50), default="")
+    communication_notes = Column(Text, default="")
+    availability = Column(JSON, default=list)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    student = relationship("Student", back_populates="parents")
+
+
+class ClassInfo(Base):
+    __tablename__ = "class_info"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    grade = Column(Integer, nullable=False)
+    student_count = Column(Integer, default=0)
+    class_name = Column(String(100), default="")
+    class_style_keywords = Column(JSON, default=list)
+    development_goals = Column(Text, default="")
+    resources = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
+    parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
+    event_type = Column(String(50), nullable=False)
+    event_nature = Column(String(50), nullable=False)
+    description = Column(Text, default="")
+    severity = Column(String(20), default="")
+    related_student_ids = Column(JSON, default=list)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CommentHistory(Base):
+    __tablename__ = "comments_history"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
+    content = Column(Text, default="")
+    style = Column(String(50), default="")
+    generated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CommunicationLog(Base):
+    __tablename__ = "communication_log"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
+    student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
+    incoming_message = Column(Text, default="")
+    message_type = Column(String(50), default="")
+    reply_strategies = Column(JSON, default=list)
+    selected_reply = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)

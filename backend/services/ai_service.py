@@ -1,0 +1,583 @@
+import json
+import asyncio
+import logging
+from typing import Optional
+from openai import AsyncOpenAI, APIStatusError
+from config import ZHIPU_API_KEY, AI_MODEL, ZHIPU_BASE_URL
+
+logger = logging.getLogger("ai_service")
+
+client = AsyncOpenAI(
+    api_key=ZHIPU_API_KEY,
+    base_url=ZHIPU_BASE_URL,
+)
+
+SYSTEM_PROMPT = """你是一位经验丰富、富有爱心的小学班主任AI助手。你的核心能力包括：
+
+1. **智慧评语**：基于学生的性格标签、学习特点、兴趣爱好和学期事件记录，生成个性化评语。使用拼音缩写或占位符[学生]代替真实姓名。风格分为：
+   - 温暖鼓励型：语气温暖如师如友，强调成长和进步
+   - 客观描述型：实事求是，条理清晰
+   - 简洁型：简明扼要，抓住重点
+
+2. **家校沟通**：基于家长教育风格和近期事件，生成专业、得体的沟通回复。提供2-3种不同策略供教师选择。
+
+3. **沟通策略知识库**：了解不同类型家长（协同型、焦虑型、放手型、严格型、质疑型）的沟通要点。
+
+重要原则：
+- 所有输出使用拼音缩写或[学生]占位符，绝不要求提供真实姓名
+- 每条AI生成内容末尾标注"（AI辅助生成，请审阅）"
+- 语气专业、温暖、公正
+- 不做诊断性判断，不替代专业心理评估"""
+
+RETRIABLE_STATUS = {429, 500, 502, 503, 504}
+MAX_RETRIES = 3
+BACKOFF_BASE = 1.0
+
+
+async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1.0) -> str:
+    """Call AI API with retry logic."""
+    last_error = None
+    for attempt in range(MAX_RETRIES):
+        try:
+            response = await client.chat.completions.create(
+                model=AI_MODEL,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            content = response.choices[0].message.content
+            if content is None:
+                raise RuntimeError("AI returned empty response")
+            return content
+        except APIStatusError as e:
+            last_error = e
+            if e.status_code in RETRIABLE_STATUS and attempt < MAX_RETRIES - 1:
+                delay = BACKOFF_BASE * (2 ** attempt)
+                logger.warning(f"AI API {e.status_code} (attempt {attempt + 1}/{MAX_RETRIES}), retrying in {delay}s")
+                await asyncio.sleep(delay)
+                continue
+            logger.error(f"AI API error: status={e.status_code}, body={e.body}")
+            raise RuntimeError(f"AI服务暂时不可用（{e.status_code}），请稍后重试") from e
+        except Exception as e:
+            last_error = e
+            if attempt < MAX_RETRIES - 1:
+                delay = BACKOFF_BASE * (2 ** attempt)
+                logger.warning(f"AI call failed (attempt {attempt + 1}/{MAX_RETRIES}): {e}, retrying in {delay}s")
+                await asyncio.sleep(delay)
+                continue
+            logger.error(f"AI call failed after {MAX_RETRIES} attempts: {e}")
+            raise RuntimeError("AI服务暂时不可用，请稍后重试") from e
+    raise RuntimeError("AI服务暂时不可用，请稍后重试") from last_error
+
+
+async def generate_comment(
+    student_profile: dict,
+    events: list[dict],
+    style: str = "温暖鼓励型",
+    custom_instruction: Optional[str] = None
+) -> str:
+    """Generate a personalized comment for a student."""
+    events_summary = "\n".join(
+        f"- [{e.get('event_nature', '')}] {e.get('description', '')} ({e.get('created_at', '')})"
+        for e in events[-10:]
+    ) if events else "暂无近期事件记录"
+
+    profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+
+    user_prompt = f"""请为以下学生生成一份{style}的学期评语。
+
+【学生画像】
+{profile_text}
+
+【本学期事件记录】
+{events_summary}
+
+【要求】
+1. 使用"[学生]"代替学生真实姓名或拼音缩写
+2. 结合学生的性格标签和具体事件，使评语个性化、有温度
+3. 对亮点事件给予肯定，对需关注的事件提出温和的期望
+4. 评语长度150-300字
+5. 末尾标注"（AI辅助生成，请审阅）"
+{f"6. 额外要求：{custom_instruction}" if custom_instruction else ""}"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=800)
+
+
+async def generate_communication_reply(
+    incoming_message: str,
+    parent_profile: Optional[dict] = None,
+    student_events: Optional[list[dict]] = None,
+    context_notes: Optional[str] = None
+) -> list[dict]:
+    """Generate 2-3 reply strategies for a parent message."""
+    parent_info = json.dumps(parent_profile, ensure_ascii=False, indent=2) if parent_profile else "暂无该家长画像"
+    events_info = "\n".join(
+        f"- {e.get('description', '')}" for e in (student_events or [])[-5:]
+    ) if student_events else "暂无近期事件"
+
+    user_prompt = f"""请针对以下家长消息，生成2-3种不同策略的回复建议。
+
+【家长消息】
+{incoming_message}
+
+【家长画像】
+{parent_info}
+
+【相关学生近期事件】
+{events_info}
+{f"【教师备注】{context_notes}" if context_notes else ""}
+
+【要求】
+1. 每种策略标注名称（如"共情理解型"、"专业引导型"、"温和边界型"）
+2. 回复中使用"[学生]"代替真实姓名，使用"[家长]"代替家长称呼
+3. 结合家长教育风格和近期事件
+4. 语气专业、温暖、不卑不亢
+5. 每条回复末尾标注"（AI辅助生成，请审阅）"
+6. 如涉及纠纷或纪律问题，使用去情绪化的客观语言
+
+请以JSON格式输出，格式为：[{{"strategy": "策略名", "reply": "回复内容"}}, ...]"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+    text = await _call_ai(messages, max_tokens=1200)
+    try:
+        strategies = json.loads(text)
+        return strategies if isinstance(strategies, list) else [{"strategy": "标准回复", "reply": text}]
+    except json.JSONDecodeError:
+        logger.warning(f"Failed to parse communication reply JSON, returning raw text")
+        return [{"strategy": "标准回复", "reply": text}]
+
+
+async def generate_active_communication(
+    student_profile: dict,
+    message_type: str,
+    topic: str = "",
+    custom_notes: Optional[str] = None
+) -> str:
+    """Generate proactive communication (报喜/提醒/邀请)."""
+    profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+
+    type_descriptions = {
+        "报喜型": "向家长反馈学生的积极表现或进步",
+        "提醒型": "温和提醒家长需要配合的事项",
+        "邀请型": "邀请家长参与班级活动或志愿服务"
+    }
+
+    user_prompt = f"""请生成一条{type_descriptions.get(message_type, '沟通')}文案。
+
+【学生画像】
+{profile_text}
+
+【沟通主题】{topic or '常规沟通'}
+{f"【教师备注】{custom_notes}" if custom_notes else ""}
+
+【要求】
+1. 使用"[学生]"代替真实姓名
+2. 语气温暖、专业
+3. 简洁明了，100-200字
+4. 末尾标注"（AI辅助生成，请审阅）" """
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=600)
+
+
+async def generate_activity_plan(
+    activity_type: str,
+    topic: str = "",
+    class_events: Optional[list[dict]] = None,
+    class_info: Optional[dict] = None,
+    custom_notes: Optional[str] = None
+) -> str:
+    """Generate a complete activity plan for the class."""
+    type_descriptions = {
+        "班会": "主题班会活动",
+        "家长会": "家长会活动",
+        "节日活动": "节日庆祝活动",
+        "运动会": "体育运动会活动",
+        "社会实践": "社会实践活动",
+        "德育活动": "德育教育活动",
+    }
+
+    events_summary = "\n".join(
+        f"- [{e.get('event_nature', '')}] {e.get('description', '')} ({e.get('created_at', '')})"
+        for e in (class_events or [])[-15:]
+    ) if class_events else "暂无近期事件记录"
+
+    class_info_text = json.dumps(class_info, ensure_ascii=False, indent=2) if class_info else "暂无班级信息"
+
+    user_prompt = f"""请为班级设计一份完整的{type_descriptions.get(activity_type, activity_type)}方案。
+
+【活动类型】{activity_type}
+【活动主题】{topic or '由AI根据班级情况推荐'}
+【班级信息】
+{class_info_text}
+
+【班级近期事件（含纠纷类型、纪律趋势、亮点等）】
+{events_summary}
+
+{f"【教师备注】{custom_notes}" if custom_notes else ""}
+
+【要求】
+请生成一份结构完整、可直接使用的活动方案，包含以下板块：
+
+1. **基本信息**：活动名称、活动类型、适用年级、预计时长、活动地点
+2. **设计背景**：结合班级近期事件和班级特点，说明为什么选择这个活动主题（"对症下药"——如近期肢体冲突多则推荐情绪管理主题，如班级凝聚力不足则推荐团队合作主题）
+3. **活动目标**：知识目标、能力目标、情感目标
+4. **活动准备**：物料清单、场地布置、人员分工、多媒体准备
+5. **活动流程**（核心部分）：
+   - 每个环节写明：环节名称、时长、教师/主持人引导话术（用引号标注）、学生活动
+   - 如适用，基于班级真实事件改编的脱敏"情境讨论案例"
+   - 设计1-2个互动或游戏环节
+6. **特别关注提醒**：根据学生画像（性格标签、行为关注点、特殊需求），列出需要特别关注的学生类型和具体注意事项（使用[学生]占位符）
+7. **安全提示**：活动中的安全注意事项
+8. **延伸建议**：活动后的跟进建议（如后续班会主题、家校配合建议、个别学生谈话要点）
+
+重要原则：
+- 所有学生引用使用"[学生]"占位符
+- 情境案例基于真实事件但必须脱敏处理，不透露具体学生
+- 方案具体、可操作，避免空洞口号
+- 末尾标注"（AI辅助生成，请审阅）"
+- 整体篇幅1500-3000字"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=3000)
+
+
+async def generate_mediation_guidance(
+    step: int,
+    involved_students: list[dict],
+    dispute_type: str = "",
+    severity: str = "",
+    description: str = "",
+    witness_students: Optional[list[dict]] = None,
+    is_first_time: bool = True,
+    occurred_during: str = "",
+    previous_step_data: Optional[dict] = None,
+) -> dict:
+    """Generate guidance for each step of the 5-step mediation flow."""
+    students_text = "\n".join(
+        f"- [学生]（{s.get('pinyin_initials', '')}）：性格{s.get('character_tags', [])}，"
+        f"社交{s.get('social_tags', [])}，关注点：{s.get('behavior_notes', '无')}"
+        for s in involved_students
+    )
+
+    step_prompts = {
+        1: f"""【第一步：事件快速录入与背景分析】
+请完成以下任务：
+1. 分析涉及学生的性格标签和社交特点，判断可能的冲突原因
+2. 根据双方历史记录{f'（首次冲突）' if is_first_time else '（非首次冲突，需关注关系模式）'}，评估关系风险
+3. 列出本次调解需要特别注意的要点（如：双方力量不对等、性格冲突类型等）
+4. 建议调解的最佳时机和地点
+
+涉及学生：
+{students_text}
+
+纠纷类型：{dispute_type} | 严重程度：{severity}
+发生场景：{occurred_during}
+事件描述：{description}""",
+
+        2: f"""【第二步：情绪安抚阶段】
+针对以下每位学生，生成个性化情绪安抚话术：
+{students_text}
+
+要求：
+1. 根据每个学生的性格标签调整语气：
+   - 情绪激动型：先共情、再引导深呼吸
+   - 哭泣退缩型：给予安全感、不急于追问事实
+   - 争强好胜型：先认可感受、再引导倾听对方
+2. 给出本阶段的教师要点提示（不要追问"谁先动手"、不要判断对错）
+3. 阶段目标：让情绪脑"降温"，恢复理性思考
+4. 话术中使用"[学生]"占位符，语气温暖、镇定""",
+
+        3: f"""【第三步：事实调查阶段】
+为每位当事人和目击学生生成结构化的谈话引导问题。
+
+涉及学生画像：
+{students_text}
+
+目击学生：{json.dumps(witness_students or [], ensure_ascii=False)}
+
+要求：
+1. 为每位当事人设计：开场白、事实追问、感受确认、原因猜测——共4组问题
+2. 根据学生性格调整问题语气（内向学生增加"你可以慢慢说"等提示）
+3. 为目击学生设计客观事实询问问题（避免引导性提问）
+4. 提供"镜像反馈"技巧提示：将学生的话复述一遍确认理解
+5. 生成事件时间线草稿（基于现有描述，留空待教师补充）""",
+
+        4: f"""【第四步：引导和解阶段】
+生成引导和解的完整话术和方案。
+
+涉及学生画像：
+{students_text}
+事件：{description}
+
+要求：
+1. 生成引导换位思考的话术（"如果你是ta，你希望别人怎么对待你？"等）
+2. 生成引导反思自身行为的话术
+3. 生成引导协商解决方案的话术框架
+4. 提供3-5个符合小学生认知水平的和解方案参考：
+   - 道歉方式（口头/书面/行动）
+   - 补做一件友好行为
+   - 共同约定规则
+5. 生成可打印的"和解约定"文本（使用[学生]占位符），包含：
+   - 双方同意的解决方案
+   - 未来遇到类似情况的处理方法
+   - 双方签名区域""",
+
+        5: f"""【第五步：跟进与教育转化】
+生成跟进和教育转化材料。
+
+涉及学生画像：
+{students_text}
+事件摘要：{description}
+
+要求：
+1. 生成纠纷脱敏摘要（用于写入成长时间线，使用[学生]占位符，去掉具体冲突细节）
+2. 生成后续班会素材：基于真实事件改编的脱敏"情境讨论案例"（不出现任何可识别信息）
+3. 生成个别谈话建议：纠纷后2-3天的"成长谈话"话术
+4. 生成家校通报文本（仅在严重程度为"较重"或"严重"时需要）：
+   - 使用去情绪化的专业语言
+   - 使用[学生]占位符
+   - 说明学校已采取的措施和教育目标
+5. 对于轻微纠纷，明确提示"建议不通知家长以避免过度升级" """,
+    }
+
+    prompt = step_prompts.get(step, step_prompts[1])
+    prev_context = ""
+    if previous_step_data:
+        prev_context = f"\n\n【前序步骤数据】\n{json.dumps(previous_step_data, ensure_ascii=False, indent=2)}"
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在专门负责学生矛盾调解引导。你是一个沉着、专业、尊重儿童心理的调解引导者。"},
+        {"role": "user", "content": prompt + prev_context},
+    ]
+    text = await _call_ai(messages, max_tokens=1500)
+
+    return {
+        "step": step,
+        "step_name": ["事件录入与背景分析", "情绪安抚", "事实调查", "引导和解", "跟进与教育转化"][step - 1],
+        "guidance": text,
+    }
+
+
+async def generate_discipline_suggestion(
+    student_profile: dict,
+    behavior_type: str = "",
+    description: str = "",
+    frequency: str = "首次",
+    severity: str = "",
+    past_behaviors: Optional[list[dict]] = None,
+) -> dict:
+    """Generate discipline suggestions with compliance guardrails."""
+    profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+
+    past_text = ""
+    if past_behaviors:
+        past_text = "\n".join(
+            f"- [{b.get('created_at', '')}] {b.get('description', '')}"
+            for b in past_behaviors[-10:]
+        )
+
+    user_prompt = f"""请根据以下学生行为记录，生成合规的纪律管理建议。
+
+【学生画像】
+{profile_text}
+
+【本次行为】
+类型：{behavior_type}
+描述：{description}
+频率：{frequency}（本学期）
+严重程度：{severity}
+
+【历史行为记录】
+{past_text if past_text else '无历史记录'}
+
+【要求】
+严格按照《中小学教育惩戒规则（试行）》的原则生成建议：
+
+1. **可为清单**（合规惩戒措施，按严重程度匹配）：
+   - 轻微：点名批评、口头检讨
+   - 一般：书面检讨、教室内站立（不超过一节课堂教学时间）
+   - 较重：公益服务任务、限制参加特定活动
+   - 注意：避免对性格敏感的学生公开批评
+
+2. **不可为红线**（以下措施绝对禁止，仅列出与本情况相关的）：
+   - 禁止体罚或变相体罚
+   - 禁止辱骂或贬低性语言
+   - 禁止随意停课
+   - 禁止因个人情绪过度惩戒
+
+3. **教育配套措施**（每条惩戒必须附带至少一个教育措施）：
+   - 谈心谈话要点
+   - 心理疏导建议
+   - 行为约定方案
+
+4. **行为改进计划**（草稿）：
+   - 具体可执行的行为目标
+   - 正向激励措施
+   - 教师观察要点
+   - 预计改进周期
+
+5. **家校通报建议**：
+   - 仅在"频发"或"严重"时建议通报家长
+   - 如需要，生成去情绪化的专业通报文本（使用[学生]占位符）
+   - 如不需要，说明"建议暂不通报家长，通过校内教育解决"并给出理由
+
+末尾添加提示："AI辅助生成，请教师结合实际情况和学校规定执行" """
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在专门负责学生纪律管理建议。你严格遵循教育惩戒规则，守住合规红线，坚持教育为主、惩戒为辅。"},
+        {"role": "user", "content": user_prompt},
+    ]
+    text = await _call_ai(messages, max_tokens=2000)
+
+    # Parse the text into structured sections
+    return {
+        "allowed_measures": [],
+        "forbidden_measures": [
+            "禁止体罚或变相体罚",
+            "禁止辱骂或贬低性语言",
+            "禁止随意停课",
+            "禁止因个人情绪过度惩戒",
+        ],
+        "educational_supplements": [],
+        "behavior_plan": text,
+        "parent_notification": None,
+    }
+
+
+async def generate_tree_hole_reply(mode: str, content: str) -> dict:
+    """Generate an emotional support response for the teacher."""
+    mode_prompts = {
+        "倾听": f"""【倾听模式】
+教师说：{content}
+
+你是一位善解人意的倾听者。请：
+1. 表达共情和理解——认可教师的感受是合理且值得被倾听的
+2. 简要复述教师表达的核心内容，让ta感到被真正听到
+3. 不做建议、不给方案、不分析问题
+4. 语气温暖但不煽情，像一个可信赖的同事
+
+回复长度：100-200字""",
+
+        "梳理": f"""【梳理模式】
+教师说：{content}
+
+你是一位有经验的同伴导师。请：
+1. 帮助教师梳理当前困境的核心矛盾和关键因素
+2. 用温和的方式提供1-2个思考角度（不是建议，是引导思考）
+3. 可以分享类似情境下其他教师的应对思路作为参考
+4. 强调教师的专业判断力和已有的努力
+
+回复长度：200-400字""",
+
+        "微支持": f"""【微支持模式】
+教师说：{content}
+
+你是一位务实的支持者。请：
+1. 提供1-2个具体、可操作的小步骤，教师可以明天就尝试
+2. 帮助教师看到自己已经做得很好的方面
+3. 用一个简短的自我关怀提醒结束
+4. 语气轻松、实用，不施加额外压力
+
+回复长度：200-400字""",
+    }
+
+    prompt = mode_prompts.get(mode, mode_prompts["倾听"])
+    hotline_keywords = ["自杀", "不想活", "活不下去", "抑郁", "崩溃", "绝望", "自残", "想死"]
+    hotline_alert = any(kw in content for kw in hotline_keywords)
+
+    if hotline_alert:
+        prompt += "\n\n【重要】请在回复末尾附加以下心理援助热线信息：\n全国心理援助热线：400-161-9995\n北京心理危机研究与干预中心：010-82951332\n请温和地建议教师如有需要可以拨打这些专业热线。"
+
+    messages = [
+        {"role": "system", "content": "你是一位温暖、专业的小学教师同伴支持者。你善于倾听，尊重教师的专业判断，不评判、不施压、不做心理诊断。"},
+        {"role": "user", "content": prompt},
+    ]
+    reply = await _call_ai(messages, max_tokens=600)
+
+    return {"mode": mode, "reply": reply, "hotline_alert": hotline_alert}
+
+
+async def analyze_observation_patterns(
+    student_profile: dict,
+    concern_events: list[dict],
+    all_events: list[dict],
+) -> dict:
+    """Analyze behavior patterns from observation and concern-tagged events."""
+    profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+
+    concern_summary = "\n".join(
+        f"- [{e.get('event_nature', '')}] {e.get('description', '')} ({e.get('created_at', '')})"
+        for e in concern_events[-20:]
+    ) if concern_events else "暂无关注事件"
+
+    all_summary = "\n".join(
+        f"- [{e.get('event_nature', '')}] {e.get('description', '')}"
+        for e in all_events[-30:]
+    ) if all_events else "暂无事件记录"
+
+    user_prompt = f"""请根据以下学生的事件记录，进行行为模式分析和教育策略建议。
+
+【学生画像】
+{profile_text}
+
+【需关注事件（按时间排列）】
+{concern_summary}
+
+【全部近期事件】
+{all_summary}
+
+【要求】
+请输出以下内容：
+
+1. **行为模式分析**（非诊断性）：
+   - 识别可能的行为模式或趋势（如：事件频率是否在上升、是否集中在特定场景、是否有季节性规律）
+   - 注意：不做任何心理诊断或标签化判断，仅描述观察到的行为现象
+   - 如果事件数量不足（<3条），说明"事件记录尚少，暂无法形成可靠模式分析"
+
+2. **风险评估**：
+   - 仅基于事件频率和严重程度，分为：正常 / 关注 / 重点关注
+   - "正常"：零星偶发事件，无上升趋势
+   - "关注"：事件有一定频率，建议保持观察
+   - "重点关注"：事件频率上升或严重程度增加，建议制定干预计划
+
+3. **谈话策略建议**：
+   - 根据学生性格标签和社交特点，提供1-2个个性化谈话策略
+   - 包括：切入方式、谈话语气、推荐话题方向
+   - 强调教师的专业判断力
+
+4. **班级支持建议**：
+   - 如果适合（基于社交特点标签），建议1-2个班级层面的支持措施
+   - 如：调整座位、安排同伴支持、设定小目标等
+
+末尾标注"（AI辅助分析，非诊断性建议，请教师结合专业判断使用）" """
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你是一位教育心理学背景的学生行为观察顾问。你坚持非诊断原则，只用描述性语言分析行为模式，为教师提供教育策略参考。"},
+        {"role": "user", "content": user_prompt},
+    ]
+    text = await _call_ai(messages, max_tokens=1500)
+
+    warning_level = "正常"
+    if "重点关注" in text:
+        warning_level = "重点关注"
+    elif "关注" in text:
+        warning_level = "关注"
+
+    return {
+        "pattern_summary": text,
+        "warning_level": warning_level,
+    }

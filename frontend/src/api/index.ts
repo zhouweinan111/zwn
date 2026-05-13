@@ -1,0 +1,181 @@
+import type {
+  Student, Parent, ClassInfo, Event, StudentProfile,
+  TimelineItem, CommunicationStrategy, KnowledgeBase,
+  ImportResult
+} from '../types';
+
+const BASE = '/api';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${url}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (res.status === 204) return undefined as T;
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || '请求失败');
+  }
+  return res.json();
+}
+
+// Students
+export const studentsApi = {
+  list: () => request<Student[]>('/students/'),
+  get: (id: number) => request<Student>(`/students/${id}`),
+  create: (data: Partial<Student>) => request<Student>('/students/', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Student>) => request<Student>(`/students/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: number) => request<void>(`/students/${id}`, { method: 'DELETE' }),
+};
+
+// Parents
+export const parentsApi = {
+  list: (studentId?: number) => request<Parent[]>(`/parents/${studentId ? `?student_id=${studentId}` : ''}`),
+  get: (id: number) => request<Parent>(`/parents/${id}`),
+  create: (data: Partial<Parent>) => request<Parent>('/parents/', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Parent>) => request<Parent>(`/parents/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: number) => request<void>(`/parents/${id}`, { method: 'DELETE' }),
+};
+
+// Class
+export const classApi = {
+  get: () => request<ClassInfo>('/class/'),
+  create: (data: Partial<ClassInfo>) => request<ClassInfo>('/class/', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<ClassInfo>) => request<ClassInfo>(`/class/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+};
+
+// Events
+export const eventsApi = {
+  list: (params?: { student_id?: number; event_type?: string; event_nature?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.student_id) search.set('student_id', String(params.student_id));
+    if (params?.event_type) search.set('event_type', params.event_type);
+    if (params?.event_nature) search.set('event_nature', params.event_nature);
+    const qs = search.toString();
+    return request<Event[]>(`/events/${qs ? `?${qs}` : ''}`);
+  },
+  get: (id: number) => request<Event>(`/events/${id}`),
+  create: (data: Partial<Event>) => request<Event>('/events/', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Event>) => request<Event>(`/events/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: number) => request<void>(`/events/${id}`, { method: 'DELETE' }),
+};
+
+// Comments
+export const commentsApi = {
+  generate: (data: { student_id: number; style?: string; custom_instruction?: string }) =>
+    request<{ student_id: number; comment: string; style: string }>('/comments/generate', { method: 'POST', body: JSON.stringify(data) }),
+  generateBatch: (data: { student_ids: number[]; style?: string }) =>
+    request<Array<{ student_id: number; comment: string; style: string }>>('/comments/generate-batch', { method: 'POST', body: JSON.stringify(data) }),
+  history: (studentId: number) => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string }>>(`/comments/history/${studentId}`),
+};
+
+// Communication
+export const communicationApi = {
+  reply: (data: { parent_id?: number; student_id?: number; incoming_message: string; context_notes?: string }) =>
+    request<{ strategies: CommunicationStrategy[] }>('/communication/reply', { method: 'POST', body: JSON.stringify(data) }),
+  active: (data: { student_id: number; parent_id?: number; message_type: string; topic: string }) =>
+    request<{ message: string }>('/communication/active', { method: 'POST', body: JSON.stringify(data) }),
+  knowledgeBase: () => request<KnowledgeBase>('/communication/knowledge-base'),
+  history: (params?: { student_id?: number; parent_id?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.student_id) search.set('student_id', String(params.student_id));
+    if (params?.parent_id) search.set('parent_id', String(params.parent_id));
+    const qs = search.toString();
+    return request<any[]>(`/communication/history${qs ? `?${qs}` : ''}`);
+  },
+};
+
+// Import / Export
+export const importApi = {
+  downloadStudentTemplate: () => {
+    window.open(`${BASE}/import/students/template`, '_blank');
+  },
+  downloadParentTemplate: () => {
+    window.open(`${BASE}/import/parents/template`, '_blank');
+  },
+  uploadStudents: async (file: File): Promise<ImportResult> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${BASE}/import/students/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: '上传失败' }));
+      throw new Error(err.detail || '上传失败');
+    }
+    return res.json();
+  },
+  uploadParents: async (file: File): Promise<ImportResult> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${BASE}/import/parents/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: '上传失败' }));
+      throw new Error(err.detail || '上传失败');
+    }
+    return res.json();
+  },
+};
+
+// Tree Hole
+export const treeholeApi = {
+  post: (data: { mode: string; content: string }) =>
+    request<{ mode: string; reply: string; hotline_alert: boolean }>('/treehole/', { method: 'POST', body: JSON.stringify(data) }),
+};
+
+// Observations
+export const observationsApi = {
+  analyze: (data: { student_id: number; observation_type?: string; description?: string }) =>
+    request<{ student_id: number; student_pinyin: string; concern_events_count: number; concern_events: Array<{ event_nature: string; description: string; created_at: string }>; pattern_summary: string; warning_level: string }>(
+      '/observations/analyze', { method: 'POST', body: JSON.stringify(data) }
+    ),
+  overview: (threshold?: number) =>
+    request<Array<{ student_id: number; pinyin_initials: string; concern_count: number; character_tags: string[]; behavior_notes: string }>>(
+      `/observations/overview?threshold=${threshold || 2}`
+    ),
+};
+
+// Mediation
+export const mediationApi = {
+  guidance: (data: {
+    step: number;
+    involved_student_ids: number[];
+    dispute_type?: string;
+    severity?: string;
+    description?: string;
+    witness_student_ids?: number[];
+    is_first_time?: boolean;
+    occurred_during?: string;
+    previous_step_data?: Record<string, unknown>;
+  }) =>
+    request<{ step: number; step_name: string; guidance: string }>('/mediation/guidance', { method: 'POST', body: JSON.stringify(data) }),
+  discipline: (data: {
+    student_id: number;
+    behavior_type?: string;
+    description?: string;
+    frequency?: string;
+    severity?: string;
+  }) =>
+    request<{ allowed_measures: string[]; forbidden_measures: string[]; educational_supplements: string[]; behavior_plan?: string; parent_notification?: string }>(
+      '/mediation/discipline', { method: 'POST', body: JSON.stringify(data) }
+    ),
+  disciplineHistory: (studentId: number) =>
+    request<Array<{ id: number; description: string; severity: string; created_at: string }>>(`/mediation/discipline/history/${studentId}`),
+};
+
+// Activities
+export const activitiesApi = {
+  generate: (data: { activity_type: string; topic?: string; custom_notes?: string }) =>
+    request<{ activity_type: string; topic: string; plan: string }>('/activities/generate', { method: 'POST', body: JSON.stringify(data) }),
+};
+
+// Archive
+export const archiveApi = {
+  studentProfile: (id: number) => request<StudentProfile>(`/archive/student/${id}`),
+  studentTimeline: (id: number) => request<TimelineItem[]>(`/archive/student/${id}/timeline`),
+  classTimeline: () => request<Array<{ id: number; event_nature: string; description: string; date: string }>>('/archive/class-timeline'),
+};

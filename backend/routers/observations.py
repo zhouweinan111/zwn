@@ -1,0 +1,117 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from database import get_db
+from models import Event
+from schemas import ObservationRequest
+from services.ai_service import analyze_observation_patterns
+from services.archive_service import get_student_full_profile
+
+router = APIRouter(prefix="/api/observations", tags=["observations"])
+
+
+@router.post("/analyze")
+async def analyze_student_observations(data: ObservationRequest, db: AsyncSession = Depends(get_db)):
+    """Analyze behavior patterns for a student based on concern-tagged events."""
+
+    profile = await get_student_full_profile(db, data.student_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="学生不存在")
+
+    # Get concern-tagged events
+    concern_result = await db.execute(
+        select(Event).where(
+            Event.student_id == data.student_id,
+            Event.event_nature.in_(["需关注"])
+        ).order_by(Event.created_at.desc()).limit(20)
+    )
+    concern_events = [
+        {
+            "event_nature": e.event_nature,
+            "description": e.description,
+            "created_at": e.created_at.isoformat() if e.created_at else "",
+        }
+        for e in reversed(concern_result.scalars().all())
+    ]
+
+    # Get all events for this student
+    all_result = await db.execute(
+        select(Event).where(
+            Event.student_id == data.student_id
+        ).order_by(Event.created_at.desc()).limit(30)
+    )
+    all_events = [
+        {
+            "event_nature": e.event_nature,
+            "description": e.description,
+            "created_at": e.created_at.isoformat() if e.created_at else "",
+        }
+        for e in reversed(all_result.scalars().all())
+    ]
+
+    # If teacher is recording a new observation, save it as an event
+    if data.observation_type and data.description:
+        event = Event(
+            student_id=data.student_id,
+            event_type="个体",
+            event_nature="需关注",
+            description=f"[{data.observation_type}] {data.description}",
+        )
+        db.add(event)
+        await db.commit()
+        # Add to concern events for analysis
+        concern_events.append({
+            "event_nature": "需关注",
+            "description": f"[{data.observation_type}] {data.description}",
+            "created_at": "刚刚",
+        })
+
+    analysis = await analyze_observation_patterns(
+        student_profile=profile,
+        concern_events=concern_events,
+        all_events=all_events,
+    )
+
+    return {
+        "student_id": data.student_id,
+        "student_pinyin": profile.get("pinyin_initials", ""),
+        "concern_events_count": len(concern_events),
+        "concern_events": concern_events,
+        "pattern_summary": analysis["pattern_summary"],
+        "warning_level": analysis["warning_level"],
+        "talk_strategies": "",
+    }
+
+
+@router.get("/overview")
+async def get_class_observation_overview(
+    threshold: int = Query(default=2, ge=1, le=20),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get a class-wide overview of students with concern events exceeding threshold."""
+
+    from models import Student
+    students_result = await db.execute(select(Student))
+    students = students_result.scalars().all()
+
+    overview = []
+    for student in students:
+        count_result = await db.execute(
+            select(Event).where(
+                Event.student_id == student.id,
+                Event.event_nature == "需关注"
+            )
+        )
+        count = len(count_result.scalars().all())
+
+        if count >= threshold:
+            overview.append({
+                "student_id": student.id,
+                "pinyin_initials": student.pinyin_initials,
+                "concern_count": count,
+                "character_tags": student.character_tags or [],
+                "behavior_notes": student.behavior_notes or "",
+            })
+
+    overview.sort(key=lambda x: x["concern_count"], reverse=True)
+    return overview
