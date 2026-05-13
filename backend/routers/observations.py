@@ -6,6 +6,7 @@ from models import Event
 from schemas import ObservationRequest
 from services.ai_service import analyze_observation_patterns
 from services.archive_service import get_student_full_profile
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/observations", tags=["observations"])
 
@@ -51,11 +52,13 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 
     # If teacher is recording a new observation, save it as an event
     if data.observation_type and data.description:
+        semester_id = await get_active_semester_id(db)
         event = Event(
             student_id=data.student_id,
             event_type="个体",
             event_nature="需关注",
             description=f"[{data.observation_type}] {data.description}",
+            semester_id=semester_id,
         )
         db.add(event)
         await db.commit()

@@ -6,6 +6,7 @@ from models import Student, Event
 from schemas import MediationRequest, DisciplineRequest
 from services.ai_service import generate_mediation_guidance, generate_discipline_suggestion
 from services.archive_service import get_student_full_profile
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/mediation", tags=["mediation"])
 
@@ -47,12 +48,14 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
 
     # Save event record on step 1
     if data.step == 1:
+        semester_id = await get_active_semester_id(db)
         event = Event(
             event_type="纠纷",
             event_nature="纠纷调解",
             description=data.description,
             severity=data.severity,
             related_student_ids=data.involved_student_ids,
+            semester_id=semester_id,
         )
         db.add(event)
         await db.commit()
@@ -94,12 +97,14 @@ async def get_discipline_suggestion(data: DisciplineRequest, db: AsyncSession = 
     )
 
     # Save discipline event record
+    semester_id = await get_active_semester_id(db)
     event = Event(
         student_id=data.student_id,
         event_type="纪律",
         event_nature="纪律管理",
         description=data.description,
         severity=data.severity,
+        semester_id=semester_id,
     )
     db.add(event)
     await db.commit()

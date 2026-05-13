@@ -4,7 +4,8 @@ import type { Student, Parent, CommunicationStrategy, KnowledgeBase } from '../t
 import { COMMUNICATION_TYPES } from '../types';
 
 export default function Communication() {
-  const [mode, setMode] = useState<'reply' | 'active' | 'knowledge'>('reply');
+  const [mode, setMode] = useState<'reply' | 'active' | 'knowledge' | 'history'>('reply');
+  const [history, setHistory] = useState<any[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [parents, setParents] = useState<Parent[]>([]);
 
@@ -31,10 +32,18 @@ export default function Communication() {
   }, []);
 
   useEffect(() => {
+    if (mode === 'history') loadHistory();
+  }, [mode]);
+
+  useEffect(() => {
     if (selectedStudentId) {
       parentsApi.list(selectedStudentId).then(setParents);
     }
   }, [selectedStudentId]);
+
+  const loadHistory = () => {
+    communicationApi.history().then(setHistory).catch(() => {});
+  };
 
   const handleReply = async () => {
     if (!incomingMsg.trim()) { alert('请粘贴家长消息'); return; }
@@ -82,6 +91,7 @@ export default function Communication() {
           { key: 'reply' as const, label: '💬 回复家长消息' },
           { key: 'active' as const, label: '📢 主动沟通' },
           { key: 'knowledge' as const, label: '📚 沟通知识库' },
+          { key: 'history' as const, label: '📋 沟通记录' },
         ].map((m) => (
           <button
             key={m.key}
@@ -229,6 +239,39 @@ export default function Communication() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {mode === 'history' && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+          <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+            <h3 className="font-semibold text-gray-800">沟通记录</h3>
+            <button onClick={loadHistory} className="text-sm text-indigo-600 hover:underline">刷新</button>
+          </div>
+          {history.length === 0 ? (
+            <div className="p-10 text-center text-gray-400">
+              暂无沟通记录
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
+              {history.map((h, i) => (
+                <div key={i} className="px-5 py-3 hover:bg-gray-50">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs text-gray-400">
+                      {new Date(h.created_at).toLocaleString('zh-CN')}
+                    </span>
+                    <span className="text-xs text-gray-400">{h.message_type || '回复'}</span>
+                  </div>
+                  <p className="text-sm text-gray-700 line-clamp-2">{h.incoming_message}</p>
+                  {h.reply_strategies?.length > 0 && (
+                    <div className="mt-1 text-xs text-indigo-500">
+                      {h.reply_strategies.length} 条回复策略
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

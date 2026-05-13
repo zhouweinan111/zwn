@@ -7,7 +7,7 @@ import {
 } from '../types';
 
 export default function MediationPage() {
-  const [tab, setTab] = useState<'mediation' | 'discipline'>('mediation');
+  const [tab, setTab] = useState<'mediation' | 'discipline' | 'history'>('mediation');
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -30,9 +30,17 @@ export default function MediationPage() {
         >
           📋 纪律管理
         </button>
+        <button
+          onClick={() => setTab('history')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            tab === 'history' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500'
+          }`}
+        >
+          📜 记录查询
+        </button>
       </div>
 
-      {tab === 'mediation' ? <MediationFlow /> : <DisciplinePanel />}
+      {tab === 'mediation' ? <MediationFlow /> : tab === 'discipline' ? <DisciplinePanel /> : <DisciplineHistory />}
     </div>
   );
 }
@@ -362,6 +370,72 @@ function DisciplinePanel() {
           )}
 
           <p className="text-xs text-gray-400 text-center">AI辅助生成，请教师结合实际情况和学校规定执行</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ============ Discipline History ============ */
+
+function DisciplineHistory() {
+  const [students, setStudents] = useState<Student[]>([]);
+  const [studentId, setStudentId] = useState<number | null>(null);
+  const [records, setRecords] = useState<Array<{ id: number; description: string; severity: string; created_at: string }>>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => { studentsApi.list().then(setStudents); }, []);
+
+  const loadHistory = async (sid: number) => {
+    setLoading(true);
+    try {
+      const data = await mediationApi.disciplineHistory(sid);
+      setRecords(data);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelect = (sid: number) => {
+    setStudentId(sid);
+    loadHistory(sid);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {students.map((s) => (
+          <button key={s.id} onClick={() => handleSelect(s.id)}
+            className={`px-3 py-1.5 text-sm rounded-full border ${
+              studentId === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'
+            }`}>
+            {s.pinyin_initials}
+          </button>
+        ))}
+      </div>
+
+      {loading && <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-5 w-5 border-b-2 border-indigo-600" /></div>}
+
+      {!loading && records.length === 0 && studentId && (
+        <div className="text-center py-8 text-gray-400">该学生暂无纪律记录</div>
+      )}
+
+      {records.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 divide-y divide-gray-50">
+          {records.map((r) => (
+            <div key={r.id} className="px-5 py-3 flex items-start gap-3 hover:bg-gray-50">
+              <span className="shrink-0 mt-0.5">📋 纪律管理</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-gray-700">{r.description}</p>
+                {r.severity && <span className="text-xs text-gray-400">严重程度：{r.severity}</span>}
+              </div>
+              <span className="text-xs text-gray-400 shrink-0">
+                {new Date(r.created_at).toLocaleDateString('zh-CN')}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>
