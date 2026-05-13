@@ -435,27 +435,53 @@ async def generate_discipline_suggestion(
    - 如需要，生成去情绪化的专业通报文本（使用[学生]占位符）
    - 如不需要，说明"建议暂不通报家长，通过校内教育解决"并给出理由
 
-末尾添加提示："AI辅助生成，请教师结合实际情况和学校规定执行" """
+末尾添加提示："AI辅助生成，请教师结合实际情况和学校规定执行"
+
+【输出格式要求】
+请严格按照以下JSON格式输出（不要输出其他内容）：
+{{
+  "allowed_measures": ["措施1", "措施2", ...],
+  "forbidden_measures": ["禁止项1", ...],
+  "educational_supplements": ["教育配套措施1", ...],
+  "behavior_plan": "行为改进计划完整文本",
+  "parent_notification": "家校通报文本（频发或严重时填写，否则为null）"
+}}"""
 
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在专门负责学生纪律管理建议。你严格遵循教育惩戒规则，守住合规红线，坚持教育为主、惩戒为辅。"},
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在专门负责学生纪律管理建议。你严格遵循教育惩戒规则，守住合规红线，坚持教育为主、惩戒为辅。请始终以JSON格式输出。"},
         {"role": "user", "content": user_prompt},
     ]
     text = await _call_ai(messages, max_tokens=2000)
 
-    # Parse the text into structured sections
-    return {
-        "allowed_measures": [],
-        "forbidden_measures": [
-            "禁止体罚或变相体罚",
-            "禁止辱骂或贬低性语言",
-            "禁止随意停课",
-            "禁止因个人情绪过度惩戒",
-        ],
-        "educational_supplements": [],
-        "behavior_plan": text,
-        "parent_notification": None,
-    }
+    # Parse JSON response
+    try:
+        result = json.loads(text)
+        return {
+            "allowed_measures": result.get("allowed_measures", []),
+            "forbidden_measures": result.get("forbidden_measures", [
+                "禁止体罚或变相体罚",
+                "禁止辱骂或贬低性语言",
+                "禁止随意停课",
+                "禁止因个人情绪过度惩戒",
+            ]),
+            "educational_supplements": result.get("educational_supplements", []),
+            "behavior_plan": result.get("behavior_plan", text),
+            "parent_notification": result.get("parent_notification"),
+        }
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse discipline JSON, returning raw text")
+        return {
+            "allowed_measures": [],
+            "forbidden_measures": [
+                "禁止体罚或变相体罚",
+                "禁止辱骂或贬低性语言",
+                "禁止随意停课",
+                "禁止因个人情绪过度惩戒",
+            ],
+            "educational_supplements": [],
+            "behavior_plan": text,
+            "parent_notification": None,
+        }
 
 
 async def generate_tree_hole_reply(mode: str, content: str) -> dict:

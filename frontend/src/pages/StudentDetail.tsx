@@ -135,7 +135,7 @@ export default function StudentDetail() {
           {profile.parents && profile.parents.length > 0 && (
             <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
               <h3 className="font-semibold text-gray-800 mb-3">家长信息</h3>
-              {profile.parents.map((p: any) => (
+              {profile.parents.map((p: import("../types").Parent) => (
                 <div key={p.id} className="border-b border-gray-50 last:border-0 py-3">
                   <div className="flex items-center gap-3 flex-wrap">
                     <span className="font-medium text-gray-800">{p.pinyin_initials || p.relation_type}</span>

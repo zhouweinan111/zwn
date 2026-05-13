@@ -193,8 +193,8 @@ export default function StudentForm() {
       }
 
       navigate('/students');
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setSaving(false);
     }

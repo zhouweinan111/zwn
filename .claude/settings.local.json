@@ -53,7 +53,9 @@
       "Bash(python -c \"from main import app; print\\('OK, routes:', len\\(app.routes\\)\\)\")",
       "Bash(python -c \"from main import app; print\\('Routes:', len\\(app.routes\\)\\); from config import ZHIPU_API_KEY, AI_MODEL; print\\('Model:', AI_MODEL\\)\")",
       "Bash(python -c \"from openpyxl.worksheet.datavalidation import DataValidation; print\\('OK'\\)\")",
-      "Bash(python -c \"from main import app; print\\('OK'\\)\")"
+      "Bash(python -c \"from main import app; print\\('OK'\\)\")",
+      "Bash(find src/pages -name \"*.tsx\" -exec sed -i 's/catch \\(err: any\\)/catch \\(err: unknown\\)/g' {} +)",
+      "Bash(grep -n \"as any\\\\|: any\" src/pages/*.tsx)"
     ]
   }
 }

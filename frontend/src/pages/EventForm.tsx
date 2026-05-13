@@ -32,8 +32,8 @@ export default function EventForm() {
     try {
       await eventsApi.create(form);
       navigate('/events');
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
       setSaving(false);
     }
   };

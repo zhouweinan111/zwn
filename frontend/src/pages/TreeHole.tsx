@@ -23,8 +23,8 @@ export default function TreeHole() {
       const data = await treeholeApi.post({ mode, content });
       setReply(data.reply);
       setHotlineAlert(data.hotline_alert);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setSending(false);
     }

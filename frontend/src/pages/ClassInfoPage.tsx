@@ -49,8 +49,8 @@ export default function ClassInfoPage() {
         setInfo(created);
       }
       setEditing(false);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     }
   };
 

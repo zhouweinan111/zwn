@@ -77,8 +77,8 @@ function MediationFlow() {
       setGuidance(data.guidance);
       setStepData((prev) => ({ ...prev, [step]: data }));
       if (step < 5) setCurrentStep(step);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }
@@ -253,8 +253,8 @@ function DisciplinePanel() {
         severity,
       });
       setResult(data);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }

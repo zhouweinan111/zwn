@@ -48,8 +48,8 @@ export default function Communication() {
         context_notes: contextNotes || undefined,
       });
       setStrategies(data.strategies);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }
@@ -65,8 +65,8 @@ export default function Communication() {
         topic: activeTopic,
       });
       setActiveResult(data.message);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }

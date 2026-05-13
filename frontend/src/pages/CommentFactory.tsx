@@ -43,8 +43,8 @@ export default function CommentFactory() {
         style,
       });
       setResults(data);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }
@@ -67,8 +67,8 @@ export default function CommentFactory() {
         }
         return [...prev, data];
       });
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setGenerating(false);
     }

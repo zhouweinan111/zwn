@@ -122,8 +122,8 @@ function AnalyzePanel({ students }: { students: Student[] }) {
         description: description || undefined,
       });
       setResult(data);
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setAnalyzing(false);
     }
@@ -217,7 +217,7 @@ function AnalyzePanel({ students }: { students: Student[] }) {
             <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
               <h4 className="font-semibold text-gray-800 mb-3">需关注事件列表</h4>
               <div className="divide-y divide-gray-50">
-                {result.concern_events.map((e: any, i: number) => (
+                {result.concern_events.map((e: { event_nature: string; description: string; created_at: string }, i: number) => (
                   <div key={i} className="py-2 flex items-start gap-3">
                     <span className="text-xs shrink-0 mt-0.5">⚠️ 需关注</span>
                     <span className="text-sm text-gray-700 flex-1">{e.description}</span>

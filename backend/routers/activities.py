@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
-from models import Event, ClassInfo
+from models import Event, ClassInfo, ActivityPlan
 from schemas import ActivityRequest
 from services.ai_service import generate_activity_plan
 from services.archive_service import get_class_timeline
@@ -50,8 +50,54 @@ async def generate_activity(data: ActivityRequest, db: AsyncSession = Depends(ge
         custom_notes=data.custom_notes,
     )
 
+    # Save to database
+    record = ActivityPlan(
+        activity_type=data.activity_type,
+        topic=data.topic or "AI推荐",
+        plan=plan_text,
+    )
+    db.add(record)
+    await db.commit()
+    await db.refresh(record)
+
     return {
+        "id": record.id,
         "activity_type": data.activity_type,
         "topic": data.topic or "AI推荐",
         "plan": plan_text,
+    }
+
+
+@router.get("/history")
+async def get_activity_history(db: AsyncSession = Depends(get_db)):
+    """Get list of previously generated activity plans."""
+    result = await db.execute(
+        select(ActivityPlan).order_by(ActivityPlan.generated_at.desc()).limit(20)
+    )
+    plans = result.scalars().all()
+    return [
+        {
+            "id": p.id,
+            "activity_type": p.activity_type,
+            "topic": p.topic,
+            "generated_at": p.generated_at.isoformat() if p.generated_at else "",
+            "plan_preview": p.plan[:200] + "..." if len(p.plan) > 200 else p.plan,
+        }
+        for p in plans
+    ]
+
+
+@router.get("/history/{plan_id}")
+async def get_activity_plan(plan_id: int, db: AsyncSession = Depends(get_db)):
+    """Get a previously generated activity plan by ID."""
+    result = await db.execute(select(ActivityPlan).where(ActivityPlan.id == plan_id))
+    plan = result.scalar_one_or_none()
+    if not plan:
+        raise HTTPException(status_code=404, detail="方案不存在")
+    return {
+        "id": plan.id,
+        "activity_type": plan.activity_type,
+        "topic": plan.topic,
+        "plan": plan.plan,
+        "generated_at": plan.generated_at.isoformat() if plan.generated_at else "",
     }

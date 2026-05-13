@@ -88,3 +88,13 @@ class CommunicationLog(Base):
     reply_strategies = Column(JSON, default=list)
     selected_reply = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class ActivityPlan(Base):
+    __tablename__ = "activity_plans"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    activity_type = Column(String(50), nullable=False)
+    topic = Column(String(200), default="")
+    plan = Column(Text, default="")
+    generated_at = Column(DateTime, default=datetime.utcnow)

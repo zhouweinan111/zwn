@@ -40,8 +40,8 @@ export default function StudentList() {
       }
       setImportResult(result);
       if (showImport === 'student') fetchStudents();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      alert((err as Error).message || String(err));
     } finally {
       setUploading(false);
     }

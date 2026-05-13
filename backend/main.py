@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from database import init_db
+from config import AUTH_TOKEN
 from routers import students, parents, class_info, events, comments, communication, archive, import_export, activities, mediation, treehole, observations
 
 
@@ -25,6 +26,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Simple token auth middleware
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    # Skip auth for root health check
+    if request.url.path == "/":
+        return await call_next(request)
+
+    # If no AUTH_TOKEN configured, skip auth (dev mode)
+    if not AUTH_TOKEN:
+        return await call_next(request)
+
+    auth_header = request.headers.get("Authorization", "")
+    expected = f"Bearer {AUTH_TOKEN}"
+
+    if not auth_header or auth_header != expected:
+        raise HTTPException(status_code=401, detail="未授权访问，请提供有效的认证令牌")
+
+    return await call_next(request)
+
 
 app.include_router(students.router)
 app.include_router(parents.router)

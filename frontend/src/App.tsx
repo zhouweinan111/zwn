@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
@@ -13,28 +14,68 @@ import ActivityDesign from './pages/ActivityDesign';
 import MediationPage from './pages/MediationPage';
 import TreeHole from './pages/TreeHole';
 import ObservationPage from './pages/ObservationPage';
+import { hasToken, setToken } from './api';
+
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const [token, setTokenInput] = useState('');
+  const [authed, setAuthed] = useState(hasToken());
+
+  if (authed) return <>{children}</>;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="bg-white rounded-xl p-8 shadow-sm border border-gray-100 w-full max-w-sm">
+        <h2 className="text-xl font-bold text-gray-800 mb-2">班主任AI助手</h2>
+        <p className="text-sm text-gray-500 mb-4">请输入访问令牌以继续</p>
+        <input
+          type="password"
+          value={token}
+          onChange={(e) => setTokenInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && token.trim()) {
+              setToken(token.trim());
+              setAuthed(true);
+            }
+          }}
+          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
+          placeholder="访问令牌"
+          autoFocus
+        />
+        <button
+          onClick={() => { if (token.trim()) { setToken(token.trim()); setAuthed(true); } }}
+          disabled={!token.trim()}
+          className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+        >
+          进入
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/students" element={<StudentList />} />
-          <Route path="/students/new" element={<StudentForm />} />
-          <Route path="/students/:id" element={<StudentDetail />} />
-          <Route path="/students/:id/edit" element={<StudentForm />} />
-          <Route path="/class-info" element={<ClassInfoPage />} />
-          <Route path="/events" element={<EventsPage />} />
-          <Route path="/events/new" element={<EventForm />} />
-          <Route path="/comments" element={<CommentFactory />} />
-          <Route path="/communication" element={<Communication />} />
-          <Route path="/activities" element={<ActivityDesign />} />
-          <Route path="/mediation" element={<MediationPage />} />
-          <Route path="/treehole" element={<TreeHole />} />
-          <Route path="/observations" element={<ObservationPage />} />
-        </Route>
-      </Routes>
+      <AuthGate>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/students" element={<StudentList />} />
+            <Route path="/students/new" element={<StudentForm />} />
+            <Route path="/students/:id" element={<StudentDetail />} />
+            <Route path="/students/:id/edit" element={<StudentForm />} />
+            <Route path="/class-info" element={<ClassInfoPage />} />
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/events/new" element={<EventForm />} />
+            <Route path="/comments" element={<CommentFactory />} />
+            <Route path="/communication" element={<Communication />} />
+            <Route path="/activities" element={<ActivityDesign />} />
+            <Route path="/mediation" element={<MediationPage />} />
+            <Route path="/treehole" element={<TreeHole />} />
+            <Route path="/observations" element={<ObservationPage />} />
+          </Route>
+        </Routes>
+      </AuthGate>
     </BrowserRouter>
   );
 }

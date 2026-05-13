@@ -6,12 +6,33 @@ import type {
 
 const BASE = '/api';
 
+function getToken(): string | null {
+  return localStorage.getItem('auth_token');
+}
+
+export function setToken(token: string) {
+  localStorage.setItem('auth_token', token);
+}
+
+export function hasToken(): boolean {
+  return Boolean(getToken());
+}
+
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
   const res = await fetch(`${BASE}${url}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     ...options,
   });
   if (res.status === 204) return undefined as T;
+  if (res.status === 401) {
+    localStorage.removeItem('auth_token');
+    throw new Error('认证失败，请刷新页面重新设置访问令牌');
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || '请求失败');
@@ -170,7 +191,11 @@ export const mediationApi = {
 // Activities
 export const activitiesApi = {
   generate: (data: { activity_type: string; topic?: string; custom_notes?: string }) =>
-    request<{ activity_type: string; topic: string; plan: string }>('/activities/generate', { method: 'POST', body: JSON.stringify(data) }),
+    request<{ id: number; activity_type: string; topic: string; plan: string }>('/activities/generate', { method: 'POST', body: JSON.stringify(data) }),
+  history: () =>
+    request<Array<{ id: number; activity_type: string; topic: string; generated_at: string; plan_preview: string }>>('/activities/history'),
+  getPlan: (id: number) =>
+    request<{ id: number; activity_type: string; topic: string; plan: string; generated_at: string }>(`/activities/history/${id}`),
 };
 
 // Archive
