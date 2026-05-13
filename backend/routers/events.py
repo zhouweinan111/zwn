@@ -4,6 +4,7 @@ from sqlalchemy import select
 from database import get_db
 from models import Event
 from schemas import EventCreate, EventOut
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -42,7 +43,8 @@ async def get_event(event_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/", response_model=EventOut, status_code=201)
 async def create_event(data: EventCreate, db: AsyncSession = Depends(get_db)):
-    event = Event(**data.model_dump())
+    semester_id = await get_active_semester_id(db)
+    event = Event(**data.model_dump(), semester_id=semester_id)
     db.add(event)
     await db.commit()
     await db.refresh(event)

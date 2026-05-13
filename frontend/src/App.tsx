@@ -14,6 +14,7 @@ import ActivityDesign from './pages/ActivityDesign';
 import MediationPage from './pages/MediationPage';
 import TreeHole from './pages/TreeHole';
 import ObservationPage from './pages/ObservationPage';
+import SemesterReportPage from './pages/SemesterReport';
 import { hasToken, setToken } from './api';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
@@ -73,6 +74,7 @@ export default function App() {
             <Route path="/mediation" element={<MediationPage />} />
             <Route path="/treehole" element={<TreeHole />} />
             <Route path="/observations" element={<ObservationPage />} />
+          <Route path="/report" element={<SemesterReportPage />} />
           </Route>
         </Routes>
       </AuthGate>

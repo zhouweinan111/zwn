@@ -1,7 +1,7 @@
 import type {
   Student, Parent, ClassInfo, Event, StudentProfile,
   TimelineItem, CommunicationStrategy, KnowledgeBase,
-  ImportResult
+  ImportResult, Semester, SemesterReport
 } from '../types';
 
 const BASE = '/api';
@@ -186,6 +186,18 @@ export const mediationApi = {
     ),
   disciplineHistory: (studentId: number) =>
     request<Array<{ id: number; description: string; severity: string; created_at: string }>>(`/mediation/discipline/history/${studentId}`),
+};
+
+// Semesters
+export const semestersApi = {
+  list: () => request<Semester[]>('/semesters/'),
+  current: () => request<Semester>('/semesters/current'),
+  create: (data: { name: string; start_date: string; end_date: string }) =>
+    request<Semester>('/semesters/', { method: 'POST', body: JSON.stringify(data) }),
+  activate: (id: number) =>
+    request<Semester>(`/semesters/${id}/activate`, { method: 'POST' }),
+  getReport: (id: number) =>
+    request<SemesterReport>(`/semesters/${id}/report`),
 };
 
 // Activities

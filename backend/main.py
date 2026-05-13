@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from database import init_db
 from config import AUTH_TOKEN
-from routers import students, parents, class_info, events, comments, communication, archive, import_export, activities, mediation, treehole, observations
+from routers import students, parents, class_info, events, comments, communication, archive, import_export, activities, mediation, treehole, observations, semesters
 
 
 @asynccontextmanager
@@ -60,6 +60,7 @@ app.include_router(activities.router)
 app.include_router(mediation.router)
 app.include_router(treehole.router)
 app.include_router(observations.router)
+app.include_router(semesters.router)
 
 
 @app.get("/")

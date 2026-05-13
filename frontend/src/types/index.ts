@@ -122,6 +122,29 @@ export const TREEHOLE_MODES = ['倾听', '梳理', '微支持'];
 
 export const OBSERVATION_TYPES = ['行为观察', '情绪观察', '社交观察', '学习状态', '其他'];
 
+export interface Semester {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface SemesterReport {
+  semester: { id: number; name: string; start_date: string; end_date: string };
+  statistics: {
+    total_events: number;
+    event_nature_counts: Record<string, number>;
+    total_comments: number;
+    total_communications: number;
+    total_activities: number;
+    student_count: number;
+    most_active_student_ids: number[];
+  };
+  timeline: Array<{ type: string; date: string; [key: string]: unknown }>;
+}
+
 export const MEDIATION_STEPS = [
   { step: 1, name: '事件快速录入', icon: '📝' },
   { step: 2, name: '情绪安抚', icon: '🤗' },

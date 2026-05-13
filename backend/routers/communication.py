@@ -6,6 +6,7 @@ from models import CommunicationLog, Parent, Student
 from schemas import CommunicationRequest, ActiveCommunicationRequest
 from services.ai_service import generate_communication_reply, generate_active_communication
 from services.archive_service import get_student_full_profile
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/communication", tags=["communication"])
 
@@ -36,11 +37,13 @@ async def generate_reply(data: CommunicationRequest, db: AsyncSession = Depends(
         context_notes=data.context_notes,
     )
 
+    semester_id = await get_active_semester_id(db)
     log = CommunicationLog(
         parent_id=data.parent_id,
         student_id=data.student_id,
         incoming_message=data.incoming_message,
         reply_strategies=strategies,
+        semester_id=semester_id,
     )
     db.add(log)
     await db.commit()
@@ -61,11 +64,13 @@ async def generate_active(data: ActiveCommunicationRequest, db: AsyncSession = D
         custom_notes=data.custom_notes,
     )
 
+    semester_id = await get_active_semester_id(db)
     log = CommunicationLog(
         student_id=data.student_id,
         parent_id=data.parent_id,
         incoming_message=f"[主动沟通-{data.message_type}] {data.topic}",
         reply_strategies=[{"strategy": data.message_type, "reply": result}],
+        semester_id=semester_id,
     )
     db.add(log)
     await db.commit()

@@ -1,7 +1,18 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Boolean, Date
 from sqlalchemy.orm import relationship
 from database import Base
+
+
+class Semester(Base):
+    __tablename__ = "semesters"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(100), nullable=False)  # e.g., "2026年春季学期"
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    is_active = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class Student(Base):
@@ -28,7 +39,7 @@ class Parent(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
-    pinyin_initials = Column(String(30), default="")  # 关系+拼音缩写，如"妈妈zs"
+    pinyin_initials = Column(String(30), default="")
     relation_type = Column(String(50), default="")
     education_style = Column(String(50), default="")
     communication_notes = Column(Text, default="")
@@ -57,6 +68,7 @@ class Event(Base):
     __tablename__ = "events"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
     parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
     event_type = Column(String(50), nullable=False)
@@ -71,6 +83,7 @@ class CommentHistory(Base):
     __tablename__ = "comments_history"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
     content = Column(Text, default="")
     style = Column(String(50), default="")
@@ -81,6 +94,7 @@ class CommunicationLog(Base):
     __tablename__ = "communication_log"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
     incoming_message = Column(Text, default="")
@@ -94,6 +108,7 @@ class ActivityPlan(Base):
     __tablename__ = "activity_plans"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     activity_type = Column(String(50), nullable=False)
     topic = Column(String(200), default="")
     plan = Column(Text, default="")

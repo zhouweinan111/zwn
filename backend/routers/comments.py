@@ -6,6 +6,7 @@ from models import CommentHistory
 from schemas import CommentRequest, BatchCommentRequest
 from services.ai_service import generate_comment
 from services.archive_service import get_student_full_profile
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/comments", tags=["comments"])
 
@@ -24,10 +25,12 @@ async def generate_single_comment(data: CommentRequest, db: AsyncSession = Depen
         custom_instruction=data.custom_instruction
     )
 
+    semester_id = await get_active_semester_id(db)
     record = CommentHistory(
         student_id=data.student_id,
         content=comment_text,
         style=data.style,
+        semester_id=semester_id,
     )
     db.add(record)
     await db.commit()
@@ -38,6 +41,7 @@ async def generate_single_comment(data: CommentRequest, db: AsyncSession = Depen
 @router.post("/generate-batch")
 async def generate_batch_comments(data: BatchCommentRequest, db: AsyncSession = Depends(get_db)):
     results = []
+    semester_id = await get_active_semester_id(db)
     for student_id in data.student_ids:
         profile = await get_student_full_profile(db, student_id)
         if not profile:
@@ -49,7 +53,7 @@ async def generate_batch_comments(data: BatchCommentRequest, db: AsyncSession = 
             events=events,
             style=data.style,
         )
-        record = CommentHistory(student_id=student_id, content=comment_text, style=data.style)
+        record = CommentHistory(student_id=student_id, content=comment_text, style=data.style, semester_id=semester_id)
         db.add(record)
         results.append({"student_id": student_id, "comment": comment_text, "style": data.style})
     await db.commit()

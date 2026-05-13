@@ -6,6 +6,7 @@ from models import Event, ClassInfo, ActivityPlan
 from schemas import ActivityRequest
 from services.ai_service import generate_activity_plan
 from services.archive_service import get_class_timeline
+from routers.semesters import get_active_semester_id
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
 
@@ -51,10 +52,12 @@ async def generate_activity(data: ActivityRequest, db: AsyncSession = Depends(ge
     )
 
     # Save to database
+    semester_id = await get_active_semester_id(db)
     record = ActivityPlan(
         activity_type=data.activity_type,
         topic=data.topic or "AI推荐",
         plan=plan_text,
+        semester_id=semester_id,
     )
     db.add(record)
     await db.commit()
