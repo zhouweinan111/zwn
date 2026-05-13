@@ -124,7 +124,7 @@ function MediationFlow() {
                   className={`px-3 py-1.5 text-sm rounded-full border ${
                     involvedIds.includes(s.id) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'
                   }`}>
-                  {s.pinyin_initials}
+                  {s.name}
                 </button>
               ))}
             </div>
@@ -184,7 +184,7 @@ function MediationFlow() {
                   className={`px-3 py-1.5 text-sm rounded-full border ${
                     witnessIds.includes(s.id) ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-gray-600 border-gray-200'
                   }`}>
-                  {s.pinyin_initials}
+                  {s.name}
                 </button>
               ))}
             </div>
@@ -282,7 +282,7 @@ function DisciplinePanel() {
                 className={`px-3 py-1.5 text-sm rounded-full border ${
                   studentId === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'
                 }`}>
-                {s.pinyin_initials}
+                {s.name}
               </button>
             ))}
           </div>
@@ -411,7 +411,7 @@ function DisciplineHistory() {
             className={`px-3 py-1.5 text-sm rounded-full border ${
               studentId === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'
             }`}>
-            {s.pinyin_initials}
+            {s.name}
           </button>
         ))}
       </div>

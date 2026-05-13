@@ -122,7 +122,7 @@ export default function Communication() {
                 <select value={selectedStudentId ?? ''} onChange={(e) => setSelectedStudentId(e.target.value ? Number(e.target.value) : null)}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                   <option value="">不关联</option>
-                  {students.map((s) => <option key={s.id} value={s.id}>{s.pinyin_initials}</option>)}
+                  {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
               <div>
@@ -183,7 +183,7 @@ export default function Communication() {
                 <select value={activeStudentId ?? ''} onChange={(e) => setActiveStudentId(e.target.value ? Number(e.target.value) : null)}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                   <option value="">请选择</option>
-                  {students.map((s) => <option key={s.id} value={s.id}>{s.pinyin_initials}</option>)}
+                  {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
             </div>

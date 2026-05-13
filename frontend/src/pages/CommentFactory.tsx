@@ -75,7 +75,7 @@ export default function CommentFactory() {
   };
 
   const getStudentName = (id: number) =>
-    students.find((s) => s.id === id)?.pinyin_initials || '';
+    students.find((s) => s.id === id)?.name || '';
 
   const copyAll = () => {
     const text = results
@@ -145,7 +145,7 @@ export default function CommentFactory() {
                   : 'bg-white text-gray-600 border-gray-200 hover:border-indigo-300'
               }`}
             >
-              {s.pinyin_initials}
+              {s.name}
             </button>
           ))}
         </div>

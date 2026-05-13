@@ -85,7 +85,7 @@ async def download_student_template():
     ws.title = "学生与家长导入"
 
     headers = [
-        '拼音全拼 *',
+        '姓名 *',
         '性别',
         '班级角色',
         '性格标签（多个用逗号分隔）',
@@ -98,7 +98,7 @@ async def download_student_template():
         '行为关注点',
         '特殊需求',
         # Parent dimension
-        '家长标识（学生拼音+关系）',
+        '家长标识（姓名+关系）',
         '家长关系类型',
         '教育风格',
         '沟通注意点',
@@ -111,13 +111,13 @@ async def download_student_template():
 
     # Example row
     example_data = [
-        'zhangsan', '男', '班长',
+        '张三', '男', '班长',
         '外向活泼,责任感强',
         '运动,科学',
         '朋友多',
         '中等偏上', '数学', '语文', '专注',
         '课间活动需注意安全', '花粉过敏',
-        'zhangsan妈妈', '母亲', '协同型',
+        '张三妈妈', '母亲', '协同型',
         '对成绩敏感，沟通时注意措辞',
         '工作日有空,线上',
     ]
@@ -152,7 +152,7 @@ async def download_student_template():
     ws2 = wb.create_sheet("填写说明")
     instructions = [
         ["字段", "说明", "是否必填"],
-        ["拼音全拼", "学生的姓名拼音全拼，如张三→zhangsan，不可重复", "是"],
+        ["姓名", "学生的姓名姓名，如张三→zhangsan，不可重复", "是"],
         ["性别", "从下拉列表选择 男 或 女", "否"],
         ["班级角色", "如：班长、学习委员、小组长等", "否"],
         ["性格标签", "多个用逗号分隔，可选值见[可选选项参考]表", "否"],
@@ -166,13 +166,13 @@ async def download_student_template():
         ["特殊需求", "如过敏情况、服药需求、身体限制等", "否"],
         ["", "", ""],
         ["--- 以下为家长信息 ---", "", ""],
-        ["家长标识", "学生拼音+关系，如：zhangsan妈妈", "否"],
+        ["家长标识", "学生姓名+关系，如：zhangsan妈妈", "否"],
         ["家长关系类型", "从下拉列表选择，如：母亲、父亲等", "否"],
         ["教育风格", "从下拉列表选择：协同型、焦虑型、放手型、严格型、质疑型", "否"],
         ["沟通注意点", "自定义文本，如：对成绩敏感，沟通时注意措辞", "否"],
         ["可参与活动", "多个用逗号分隔，可选值见[可选选项参考]表", "否"],
         ["", "", ""],
-        ["提示", "如需为一个学生导入多位家长，请在下方重复填写该学生的拼音全拼并填写不同家长信息。", ""],
+        ["提示", "如需为一个学生导入多位家长，请在下方重复填写该学生的姓名并填写不同家长信息。", ""],
     ]
     for i, row in enumerate(instructions, 1):
         for j, val in enumerate(row, 1):
@@ -235,7 +235,7 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
         parent_availability_raw = str(row[16] or '').strip() if len(row) > 16 else ''
 
         # Check if student already exists
-        existing = await db.execute(select(Student).where(Student.pinyin_initials == pinyin))
+        existing = await db.execute(select(Student).where(Student.name == pinyin))
         student = existing.scalar_one_or_none()
 
         if not student:
@@ -254,7 +254,7 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
                 learning_profile['学习习惯'] = study_habit
 
             student = Student(
-                pinyin_initials=pinyin,
+                name=pinyin,
                 gender=gender,
                 role=role,
                 character_tags=character_tags,
@@ -273,7 +273,7 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
             parent_availability = [a.strip() for a in parent_availability_raw.split(',') if a.strip()] if parent_availability_raw else []
             parent = Parent(
                 student_id=student.id,
-                pinyin_initials=parent_pinyin,
+                name=parent_pinyin,
                 relation_type=parent_relation,
                 education_style=parent_education,
                 communication_notes=parent_notes,
@@ -301,8 +301,8 @@ async def download_parent_template():
     ws.title = "家长导入"
 
     headers = [
-        '学生拼音全拼 *',
-        '家长标识（学生拼音+关系）*',
+        '学生姓名 *',
+        '家长标识（学生姓名+关系）*',
         '关系类型 *',
         '教育风格',
         '沟通注意点',
@@ -314,7 +314,7 @@ async def download_parent_template():
     ws.freeze_panes = 'A2'
 
     example_data = [
-        'zhangsan', 'zhangsan妈妈', '母亲',
+        '张三', '张三妈妈', '母亲',
         '协同型', '对成绩敏感，沟通时注意措辞',
         '工作日有空,线上',
     ]
@@ -339,8 +339,8 @@ async def download_parent_template():
     ws2 = wb.create_sheet("填写说明")
     instructions = [
         ["字段", "说明", "是否必填"],
-        ["学生拼音全拼", "关联学生的拼音全拼，必须在系统中已存在", "是"],
-        ["家长标识", "学生拼音+关系，如：zhangsan妈妈", "是"],
+        ["学生姓名", "关联学生的姓名，必须在系统中已存在", "是"],
+        ["家长标识", "学生姓名+关系，如：zhangsan妈妈", "是"],
         ["关系类型", "从下拉列表选择", "是"],
         ["教育风格", "从下拉列表选择", "否"],
         ["沟通注意点", "自定义文本", "否"],
@@ -392,7 +392,7 @@ async def upload_parents(file: UploadFile = File(...), db: AsyncSession = Depend
         availability_raw = str(row[5] or '').strip()
 
         # Find student
-        result = await db.execute(select(Student).where(Student.pinyin_initials == student_pinyin))
+        result = await db.execute(select(Student).where(Student.name == student_pinyin))
         student = result.scalar_one_or_none()
         if not student:
             errors.append(f"第{row_idx}行: 学生'{student_pinyin}'不存在，已跳过")
@@ -402,7 +402,7 @@ async def upload_parents(file: UploadFile = File(...), db: AsyncSession = Depend
 
         parent = Parent(
             student_id=student.id,
-            pinyin_initials=parent_pinyin,
+            name=parent_pinyin,
             relation_type=relation_type,
             education_style=education_style,
             communication_notes=communication_notes,

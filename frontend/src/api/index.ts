@@ -155,7 +155,7 @@ export const observationsApi = {
       '/observations/analyze', { method: 'POST', body: JSON.stringify(data) }
     ),
   overview: (threshold?: number) =>
-    request<Array<{ student_id: number; pinyin_initials: string; concern_count: number; character_tags: string[]; behavior_notes: string }>>(
+    request<Array<{ student_id: number; name: string; concern_count: number; character_tags: string[]; behavior_notes: string }>>(
       `/observations/overview?threshold=${threshold || 2}`
     ),
 };

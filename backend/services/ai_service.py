@@ -268,7 +268,7 @@ async def generate_mediation_guidance(
 ) -> dict:
     """Generate guidance for each step of the 5-step mediation flow."""
     students_text = "\n".join(
-        f"- [学生]（{s.get('pinyin_initials', '')}）：性格{s.get('character_tags', [])}，"
+        f"- [学生]（{s.get('name', '')}）：性格{s.get('character_tags', [])}，"
         f"社交{s.get('social_tags', [])}，关注点：{s.get('behavior_notes', '无')}"
         for s in involved_students
     )

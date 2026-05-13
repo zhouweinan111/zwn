@@ -66,7 +66,7 @@ export default function EventForm() {
             >
               <option value="">不关联特定学生</option>
               {students.map((s) => (
-                <option key={s.id} value={s.id}>{s.pinyin_initials}</option>
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           </div>
@@ -84,7 +84,7 @@ export default function EventForm() {
                       : 'bg-white text-gray-600 border-gray-200 hover:border-indigo-300'
                   }`}
                 >
-                  {s.pinyin_initials}
+                  {s.name}
                 </button>
               ))}
             </div>

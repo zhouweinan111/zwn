@@ -9,7 +9,7 @@ const SOCIAL_TAG_OPTIONS = ['朋友多', '偏独处', '容易冲突', '受欢迎
 
 interface ParentDraft {
   id?: number;
-  pinyin_initials: string;
+  name: string;
   relation_type: string;
   education_style: string;
   communication_notes: string;
@@ -19,7 +19,7 @@ interface ParentDraft {
 
 function emptyParent(): ParentDraft {
   return {
-    pinyin_initials: '',
+    name: '',
     relation_type: '',
     education_style: '',
     communication_notes: '',
@@ -33,7 +33,7 @@ export default function StudentForm() {
   const isEdit = Boolean(id);
 
   const [form, setForm] = useState({
-    pinyin_initials: '',
+    name: '',
     gender: '',
     role: '',
     character_tags: [] as string[],
@@ -64,7 +64,7 @@ export default function StudentForm() {
         parentsApi.list(Number(id)),
       ]).then(([s, parentList]) => {
         setForm({
-          pinyin_initials: s.pinyin_initials,
+          name: s.name,
           gender: s.gender,
           role: s.role,
           character_tags: s.character_tags || [],
@@ -76,7 +76,7 @@ export default function StudentForm() {
         });
         setParents(parentList.map((p: Parent) => ({
           id: p.id,
-          pinyin_initials: p.pinyin_initials,
+          name: p.name,
           relation_type: p.relation_type,
           education_style: p.education_style,
           communication_notes: p.communication_notes,
@@ -160,7 +160,7 @@ export default function StudentForm() {
       let studentId: number;
 
       if (isEdit) {
-        const { pinyin_initials, ...update } = form;
+        const { name, ...update } = form;
         await studentsApi.update(Number(id), update);
         studentId = Number(id);
       } else {
@@ -175,7 +175,7 @@ export default function StudentForm() {
         } else if (!p.id && !p._deleted) {
           await parentsApi.create({
             student_id: studentId,
-            pinyin_initials: p.pinyin_initials,
+            name: p.name,
             relation_type: p.relation_type,
             education_style: p.education_style,
             communication_notes: p.communication_notes,
@@ -183,7 +183,7 @@ export default function StudentForm() {
           });
         } else if (p.id && !p._deleted) {
           await parentsApi.update(p.id, {
-            pinyin_initials: p.pinyin_initials,
+            name: p.name,
             relation_type: p.relation_type,
             education_style: p.education_style,
             communication_notes: p.communication_notes,
@@ -211,13 +211,13 @@ export default function StudentForm() {
           <h3 className="font-semibold text-gray-800 mb-4">基本信息</h3>
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm text-gray-600 mb-1">拼音全拼 *</label>
+              <label className="block text-sm text-gray-600 mb-1">姓名 *</label>
               <input
                 type="text"
-                value={form.pinyin_initials}
-                onChange={(e) => setForm({ ...form, pinyin_initials: e.target.value })}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                placeholder="如: zhangsan"
+                placeholder="如: 张三"
                 required
                 disabled={isEdit}
               />
@@ -454,14 +454,14 @@ export default function StudentForm() {
                     <div className="grid grid-cols-2 gap-3 mb-3">
                       <div>
                         <label className="block text-xs text-gray-500 mb-1">
-                          家长标识（学生拼音+关系）
+                          家长标识（姓名+关系）
                         </label>
                         <input
                           type="text"
-                          value={p.pinyin_initials}
-                          onChange={(e) => updateParent(i, 'pinyin_initials', e.target.value)}
+                          value={p.name}
+                          onChange={(e) => updateParent(i, 'name', e.target.value)}
                           className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                          placeholder="如: zhangsan妈妈"
+                          placeholder="如: 张三妈妈"
                         />
                       </div>
                       <div>

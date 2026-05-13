@@ -1,6 +1,6 @@
 export interface Student {
   id: number;
-  pinyin_initials: string;
+  name: string;
   gender: string;
   role: string;
   character_tags: string[];
@@ -16,7 +16,7 @@ export interface Student {
 export interface Parent {
   id: number;
   student_id: number;
-  pinyin_initials: string;  // 关系+拼音缩写，如"妈妈zs"
+  name: string;  // 姓名+关系，如"张三妈妈"
   relation_type: string;
   education_style: string;
   communication_notes: string;

@@ -40,7 +40,7 @@ export default function StudentDetail() {
     <div className="max-w-4xl mx-auto">
       <div className="flex items-center gap-4 mb-6">
         <Link to="/students" className="text-gray-400 hover:text-gray-600">&larr; 返回</Link>
-        <h2 className="text-2xl font-bold text-gray-800">{profile.pinyin_initials}</h2>
+        <h2 className="text-2xl font-bold text-gray-800">{profile.name}</h2>
         <Link
           to={`/students/${id}/edit`}
           className="px-3 py-1 text-sm border border-gray-200 rounded-md hover:bg-gray-50"
@@ -138,7 +138,7 @@ export default function StudentDetail() {
               {profile.parents.map((p: import("../types").Parent) => (
                 <div key={p.id} className="border-b border-gray-50 last:border-0 py-3">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <span className="font-medium text-gray-800">{p.pinyin_initials || p.relation_type}</span>
+                    <span className="font-medium text-gray-800">{p.name || p.relation_type}</span>
                     <span className="text-sm text-gray-500">{p.relation_type}</span>
                     <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-xs rounded-full">{p.education_style || '未设置'}</span>
                   </div>

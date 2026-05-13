@@ -25,7 +25,7 @@ async def get_student_full_profile(db: AsyncSession, student_id: int) -> dict:
 
     return {
         "id": student.id,
-        "pinyin_initials": student.pinyin_initials,
+        "name": student.name,
         "gender": student.gender,
         "role": student.role,
         "character_tags": student.character_tags or [],
@@ -37,7 +37,7 @@ async def get_student_full_profile(db: AsyncSession, student_id: int) -> dict:
         "parents": [
             {
                 "id": p.id,
-                "pinyin_initials": p.pinyin_initials or "",
+                "name": p.name or "",
                 "relation_type": p.relation_type,
                 "education_style": p.education_style,
                 "communication_notes": p.communication_notes,

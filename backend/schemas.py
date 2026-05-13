@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 # --- Student ---
 class StudentCreate(BaseModel):
-    pinyin_initials: str
+    name: str
     gender: str = ""
     role: str = ""
     character_tags: list[str] = []
@@ -29,7 +29,7 @@ class StudentUpdate(BaseModel):
 
 class StudentOut(BaseModel):
     id: int
-    pinyin_initials: str
+    name: str
     gender: str
     role: str
     character_tags: list
@@ -47,7 +47,7 @@ class StudentOut(BaseModel):
 # --- Parent ---
 class ParentCreate(BaseModel):
     student_id: int
-    pinyin_initials: str = ""  # 关系+拼音缩写，如"妈妈zs"
+    name: str = ""  # 姓名+关系，如"张三妈妈"
     relation_type: str = ""
     education_style: str = ""
     communication_notes: str = ""
@@ -55,7 +55,7 @@ class ParentCreate(BaseModel):
 
 
 class ParentUpdate(BaseModel):
-    pinyin_initials: Optional[str] = None
+    name: Optional[str] = None
     relation_type: Optional[str] = None
     education_style: Optional[str] = None
     communication_notes: Optional[str] = None
@@ -65,7 +65,7 @@ class ParentUpdate(BaseModel):
 class ParentOut(BaseModel):
     id: int
     student_id: int
-    pinyin_initials: str
+    name: str
     relation_type: str
     education_style: str
     communication_notes: str

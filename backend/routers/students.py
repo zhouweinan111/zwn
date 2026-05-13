@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/students", tags=["students"])
 
 @router.get("/", response_model=list[StudentOut])
 async def list_students(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Student).order_by(Student.pinyin_initials))
+    result = await db.execute(select(Student).order_by(Student.name))
     return result.scalars().all()
 
 
@@ -25,7 +25,7 @@ async def get_student(student_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/", response_model=StudentOut, status_code=201)
 async def create_student(data: StudentCreate, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(Student).where(Student.pinyin_initials == data.pinyin_initials))
+    existing = await db.execute(select(Student).where(Student.name == data.name))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="该拼音缩写已存在")
     student = Student(**data.model_dump())

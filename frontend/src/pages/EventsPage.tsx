@@ -27,7 +27,7 @@ export default function EventsPage() {
   const getStudentName = (id: number | null) => {
     if (!id) return '-';
     const s = students.find((s) => s.id === id);
-    return s?.pinyin_initials || '-';
+    return s?.name || '-';
   };
 
   const handleDelete = async (id: number) => {

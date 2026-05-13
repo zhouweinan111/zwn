@@ -77,7 +77,7 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 
     return {
         "student_id": data.student_id,
-        "student_pinyin": profile.get("pinyin_initials", ""),
+        "student_pinyin": profile.get("name", ""),
         "concern_events_count": len(concern_events),
         "concern_events": concern_events,
         "pattern_summary": analysis["pattern_summary"],
@@ -110,7 +110,7 @@ async def get_class_observation_overview(
         if count >= threshold:
             overview.append({
                 "student_id": student.id,
-                "pinyin_initials": student.pinyin_initials,
+                "name": student.name,
                 "concern_count": count,
                 "character_tags": student.character_tags or [],
                 "behavior_notes": student.behavior_notes or "",

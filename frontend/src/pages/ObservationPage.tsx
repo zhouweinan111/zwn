@@ -42,7 +42,7 @@ export default function ObservationPage() {
 
 function OverviewPanel({ students }: { students: Student[] }) {
   const [overview, setOverview] = useState<Array<{
-    student_id: number; pinyin_initials: string; concern_count: number;
+    student_id: number; name: string; concern_count: number;
     character_tags: string[]; behavior_notes: string;
   }>>([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +78,7 @@ function OverviewPanel({ students }: { students: Student[] }) {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="font-medium text-gray-800">{item.pinyin_initials}</span>
+                  <span className="font-medium text-gray-800">{item.name}</span>
                   <span className={`px-2 py-0.5 text-xs rounded-full ${
                     item.concern_count >= 5 ? 'bg-red-50 text-red-600' :
                     item.concern_count >= 3 ? 'bg-amber-50 text-amber-600' :
@@ -143,7 +143,7 @@ function AnalyzePanel({ students }: { students: Student[] }) {
                 className={`px-3 py-1.5 text-sm rounded-full border ${
                   studentId === s.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'
                 }`}>
-                {s.pinyin_initials}
+                {s.name}
               </button>
             ))}
           </div>

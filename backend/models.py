@@ -19,7 +19,7 @@ class Student(Base):
     __tablename__ = "students"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    pinyin_initials = Column(String(20), unique=True, nullable=False)
+    name = Column(String(50), unique=True, nullable=False)  # 学生真实姓名
     gender = Column(String(10), default="")
     role = Column(String(50), default="")
     character_tags = Column(JSON, default=list)
@@ -39,7 +39,7 @@ class Parent(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
-    pinyin_initials = Column(String(30), default="")
+    name = Column(String(30), default="")
     relation_type = Column(String(50), default="")
     education_style = Column(String(50), default="")
     communication_notes = Column(Text, default="")

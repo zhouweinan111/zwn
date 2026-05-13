@@ -184,7 +184,7 @@ export default function StudentList() {
               <div className="flex items-start justify-between">
                 <div>
                   <Link to={`/students/${s.id}`} className="text-lg font-semibold text-gray-800 hover:text-indigo-600">
-                    {s.pinyin_initials}
+                    {s.name}
                   </Link>
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {s.character_tags?.map((tag: string) => (
