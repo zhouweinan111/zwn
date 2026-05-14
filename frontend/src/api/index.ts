@@ -52,6 +52,13 @@ export const studentsApi = {
 // Parents
 export const parentsApi = {
   list: (studentId?: number) => request<Parent[]>(`/parents/${studentId ? `?student_id=${studentId}` : ''}`),
+  listWithStudent: (params?: { student_name?: string; availability?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.student_name) qs.set('student_name', params.student_name);
+    if (params?.availability) qs.set('availability', params.availability);
+    const query = qs.toString();
+    return request<Parent[]>(`/parents/with-student${query ? `?${query}` : ''}`);
+  },
   get: (id: number) => request<Parent>(`/parents/${id}`),
   create: (data: Partial<Parent>) => request<Parent>('/parents/', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Parent>) => request<Parent>(`/parents/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -67,11 +74,12 @@ export const classApi = {
 
 // Events
 export const eventsApi = {
-  list: (params?: { student_id?: number; event_type?: string; event_nature?: string }) => {
+  list: (params?: { student_id?: number; event_type?: string; event_nature?: string; semester_id?: number }) => {
     const search = new URLSearchParams();
     if (params?.student_id) search.set('student_id', String(params.student_id));
     if (params?.event_type) search.set('event_type', params.event_type);
     if (params?.event_nature) search.set('event_nature', params.event_nature);
+    if (params?.semester_id != null) search.set('semester_id', String(params.semester_id));
     const qs = search.toString();
     return request<Event[]>(`/events/${qs ? `?${qs}` : ''}`);
   },
@@ -87,7 +95,8 @@ export const commentsApi = {
     request<{ student_id: number; comment: string; style: string }>('/comments/generate', { method: 'POST', body: JSON.stringify(data) }),
   generateBatch: (data: { student_ids: number[]; style?: string }) =>
     request<Array<{ student_id: number; comment: string; style: string }>>('/comments/generate-batch', { method: 'POST', body: JSON.stringify(data) }),
-  history: (studentId: number) => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string }>>(`/comments/history/${studentId}`),
+  history: (studentId: number) => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string; starred: boolean }>>(`/comments/history/${studentId}`),
+  toggleStar: (id: number) => request<{ starred: boolean }>(`/comments/history/${id}/star`, { method: 'PATCH' }),
 };
 
 // Communication
@@ -97,10 +106,18 @@ export const communicationApi = {
   active: (data: { student_id: number; parent_id?: number; message_type: string; topic: string }) =>
     request<{ message: string }>('/communication/active', { method: 'POST', body: JSON.stringify(data) }),
   knowledgeBase: () => request<KnowledgeBase>('/communication/knowledge-base'),
-  history: (params?: { student_id?: number; parent_id?: number }) => {
+  createKnowledge: (data: { category: string; entry_key: string; field_1: string; field_2: string }) =>
+    request<any>('/communication/knowledge-base', { method: 'POST', body: JSON.stringify(data) }),
+  updateKnowledge: (id: number, data: { entry_key?: string; field_1?: string; field_2?: string }) =>
+    request<any>(`/communication/knowledge-base/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteKnowledge: (id: number) => request<void>(`/communication/knowledge-base/${id}`, { method: 'DELETE' }),
+  toggleStar: (id: number) => request<{ starred: boolean }>(`/communication/history/${id}/star`, { method: 'PATCH' }),
+  getStarred: () => request<any[]>('/communication/starred'),
+  history: (params?: { student_id?: number; parent_id?: number; semester_id?: number }) => {
     const search = new URLSearchParams();
     if (params?.student_id) search.set('student_id', String(params.student_id));
     if (params?.parent_id) search.set('parent_id', String(params.parent_id));
+    if (params?.semester_id != null) search.set('semester_id', String(params.semester_id));
     const qs = search.toString();
     return request<any[]>(`/communication/history${qs ? `?${qs}` : ''}`);
   },
@@ -154,10 +171,14 @@ export const observationsApi = {
     request<{ student_id: number; student_pinyin: string; concern_events_count: number; concern_events: Array<{ event_nature: string; description: string; created_at: string }>; pattern_summary: string; warning_level: string }>(
       '/observations/analyze', { method: 'POST', body: JSON.stringify(data) }
     ),
-  overview: (threshold?: number) =>
-    request<Array<{ student_id: number; name: string; concern_count: number; character_tags: string[]; behavior_notes: string }>>(
-      `/observations/overview?threshold=${threshold || 2}`
-    ),
+  overview: (threshold?: number, semester_id?: number) => {
+    const qs = new URLSearchParams();
+    qs.set('threshold', String(threshold || 2));
+    if (semester_id != null) qs.set('semester_id', String(semester_id));
+    return request<Array<{ student_id: number; name: string; concern_count: number; character_tags: string[]; behavior_notes: string }>>(
+      `/observations/overview?${qs}`
+    );
+  },
 };
 
 // Mediation
@@ -207,10 +228,13 @@ export const semestersApi = {
 export const activitiesApi = {
   generate: (data: { activity_type: string; topic?: string; custom_notes?: string }) =>
     request<{ id: number; activity_type: string; topic: string; plan: string }>('/activities/generate', { method: 'POST', body: JSON.stringify(data) }),
-  history: () =>
-    request<Array<{ id: number; activity_type: string; topic: string; generated_at: string; plan_preview: string }>>('/activities/history'),
+  history: (semester_id?: number) => {
+    const qs = semester_id != null ? `?semester_id=${semester_id}` : '';
+    return request<Array<{ id: number; activity_type: string; topic: string; generated_at: string; plan_preview: string }>>(`/activities/history${qs}`);
+  },
   getPlan: (id: number) =>
     request<{ id: number; activity_type: string; topic: string; plan: string; generated_at: string }>(`/activities/history/${id}`),
+  toggleStar: (id: number) => request<{ starred: boolean }>(`/activities/history/${id}/star`, { method: 'PATCH' }),
 };
 
 // Archive

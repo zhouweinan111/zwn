@@ -21,6 +21,7 @@ export interface Parent {
   education_style: string;
   communication_notes: string;
   availability: string[];
+  student_name?: string;
   created_at: string;
   updated_at: string;
 }
@@ -62,10 +63,11 @@ export interface StudentProfile extends Student {
 }
 
 export interface TimelineItem {
-  type: 'event' | 'comment';
+  type: 'event' | 'comment' | 'communication';
   event_nature?: string;
-  description: string;
+  description?: string;
   content?: string;
+  incoming_message?: string;
   style?: string;
   date: string;
 }
@@ -77,10 +79,12 @@ export interface CommunicationStrategy {
 
 export interface KnowledgeBase {
   parent_types: Record<string, {
+    id: number;
     description: string;
     tips: string;
   }>;
   common_scenarios: Array<{
+    id: number;
     scenario: string;
     principle: string;
   }>;
@@ -90,7 +94,6 @@ export const EVENT_NATURES: Record<string, string> = {
   '亮点': '✨ 亮点',
   '需关注': '⚠️ 需关注',
   '日常': '📝 日常',
-  '家长沟通': '📞 家长沟通',
   '纠纷调解': '⚖️ 纠纷调解',
   '纪律管理': '📋 纪律管理',
 };

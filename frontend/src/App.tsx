@@ -15,7 +15,10 @@ import MediationPage from './pages/MediationPage';
 import TreeHole from './pages/TreeHole';
 import ObservationPage from './pages/ObservationPage';
 import SemesterReportPage from './pages/SemesterReport';
+import EventDetail from './pages/EventDetail';
 import { hasToken, setToken } from './api';
+import { ConfirmProvider } from './components/ConfirmProvider';
+import { SemesterProvider } from './contexts/SemesterContext';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const [token, setTokenInput] = useState('');
@@ -58,25 +61,30 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthGate>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/students" element={<StudentList />} />
-            <Route path="/students/new" element={<StudentForm />} />
-            <Route path="/students/:id" element={<StudentDetail />} />
-            <Route path="/students/:id/edit" element={<StudentForm />} />
-            <Route path="/class-info" element={<ClassInfoPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/events/new" element={<EventForm />} />
-            <Route path="/comments" element={<CommentFactory />} />
-            <Route path="/communication" element={<Communication />} />
-            <Route path="/activities" element={<ActivityDesign />} />
-            <Route path="/mediation" element={<MediationPage />} />
-            <Route path="/treehole" element={<TreeHole />} />
-            <Route path="/observations" element={<ObservationPage />} />
-          <Route path="/report" element={<SemesterReportPage />} />
-          </Route>
-        </Routes>
+        <ConfirmProvider>
+          <SemesterProvider>
+            <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/students" element={<StudentList />} />
+              <Route path="/students/new" element={<StudentForm />} />
+              <Route path="/students/:id" element={<StudentDetail />} />
+              <Route path="/students/:id/edit" element={<StudentForm />} />
+              <Route path="/class-info" element={<ClassInfoPage />} />
+              <Route path="/events" element={<EventsPage />} />
+              <Route path="/events/new" element={<EventForm />} />
+              <Route path="/events/:id" element={<EventDetail />} />
+              <Route path="/comments" element={<CommentFactory />} />
+              <Route path="/communication" element={<Communication />} />
+              <Route path="/activities" element={<ActivityDesign />} />
+              <Route path="/mediation" element={<MediationPage />} />
+              <Route path="/treehole" element={<TreeHole />} />
+              <Route path="/observations" element={<ObservationPage />} />
+              <Route path="/report" element={<SemesterReportPage />} />
+            </Route>
+            </Routes>
+          </SemesterProvider>
+        </ConfirmProvider>
       </AuthGate>
     </BrowserRouter>
   );

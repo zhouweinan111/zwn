@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { semestersApi } from '../api';
-import type { Semester } from '../types';
+import { useSemester } from '../contexts/SemesterContext';
 
-const navItems = [
+const navItems: { to: string; label: string; icon: string }[] = [
   { to: '/', label: '首页', icon: '🏠' },
   { to: '/students', label: '学生档案', icon: '👦' },
   { to: '/class-info', label: '班级信息', icon: '🏫' },
@@ -18,24 +18,18 @@ const navItems = [
 ];
 
 export default function Layout() {
-  const [currentSemester, setCurrentSemester] = useState<Semester | null>(null);
-  const [allSemesters, setAllSemesters] = useState<Semester[]>([]);
+  const { currentSemester, semesters, activateSemester, refreshSemesters } = useSemester();
   const [showSemesterMenu, setShowSemesterMenu] = useState(false);
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newStart, setNewStart] = useState('');
   const [newEnd, setNewEnd] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const loadSemesters = () => {
-    semestersApi.current().then(setCurrentSemester).catch(() => setCurrentSemester(null));
-    semestersApi.list().then(setAllSemesters);
-  };
-
-  useEffect(() => { loadSemesters(); }, []);
+  const closeSidebar = () => setSidebarOpen(false);
 
   const handleActivate = async (id: number) => {
-    await semestersApi.activate(id);
-    loadSemesters();
+    await activateSemester(id);
     setShowSemesterMenu(false);
   };
 
@@ -47,12 +41,22 @@ export default function Layout() {
     setNewName('');
     setNewStart('');
     setNewEnd('');
-    loadSemesters();
+    refreshSemesters();
   };
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <aside className="w-56 bg-white border-r border-gray-200 flex flex-col shrink-0">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/30 z-40 lg:hidden" onClick={closeSidebar} />
+      )}
+
+      <aside className={`
+        bg-white border-r border-gray-200 flex flex-col shrink-0
+        lg:relative lg:w-56 lg:translate-x-0
+        fixed inset-y-0 left-0 z-50 w-64 transition-transform
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+      `}>
         <div className="p-4 border-b border-gray-100">
           <h1 className="text-lg font-bold text-indigo-600">班主任AI助手</h1>
           <p className="text-xs text-gray-400 mt-1">有记忆·会成长</p>
@@ -72,7 +76,7 @@ export default function Layout() {
 
           {showSemesterMenu && (
             <div className="mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 max-h-48 overflow-y-auto">
-              {allSemesters.map((s) => (
+              {semesters.map((s) => (
                 <button
                   key={s.id}
                   onClick={() => handleActivate(s.id)}
@@ -115,6 +119,7 @@ export default function Layout() {
               key={item.to}
               to={item.to}
               end={item.to === '/'}
+              onClick={closeSidebar}
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
                   isActive
@@ -132,8 +137,19 @@ export default function Layout() {
           AI辅助生成，请审阅
         </div>
       </aside>
-      <main className="flex-1 overflow-y-auto p-6">
-        <Outlet />
+      <main className="flex-1 overflow-y-auto p-4 md:p-6">
+        {/* Hamburger button for mobile */}
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="lg:hidden fixed top-3 left-3 z-30 p-2 bg-white rounded-lg shadow border border-gray-200 text-gray-600 hover:bg-gray-50"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <div className="lg:mt-0 mt-10">
+          <Outlet />
+        </div>
       </main>
     </div>
   );
