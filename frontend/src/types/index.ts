@@ -143,6 +143,7 @@ export interface SemesterReport {
     most_active_student_ids: number[];
   };
   timeline: Array<{ type: string; date: string; [key: string]: unknown }>;
+  ai_analysis: string | null;
 }
 
 export const MEDIATION_STEPS = [

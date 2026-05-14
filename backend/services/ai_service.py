@@ -684,3 +684,91 @@ async def analyze_observation_patterns(
         "pattern_summary": text,
         "warning_level": warning_level,
     }
+
+
+async def generate_semester_report(
+    semester_name: str,
+    statistics: dict,
+    class_info: Optional[dict] = None,
+    student_summaries: Optional[list[dict]] = None,
+    event_nature_counts: Optional[dict] = None,
+    timeline_highlights: Optional[list[dict]] = None,
+) -> str:
+    """Generate a comprehensive AI semester report with data analysis and recommendations."""
+    class_text = json.dumps(class_info, ensure_ascii=False, indent=2) if class_info else "暂无班级信息"
+    students_text = json.dumps(student_summaries or [], ensure_ascii=False, indent=2)
+
+    # Event distribution
+    event_dist = json.dumps(event_nature_counts or {}, ensure_ascii=False)
+    stats_text = json.dumps(statistics, ensure_ascii=False, indent=2)
+
+    # Timeline highlights (key events)
+    highlights_text = ""
+    if timeline_highlights:
+        highlights_text = "\n".join(
+            f"- [{h.get('type', '')}] {h.get('date', '')}: {h.get('description', h.get('topic', ''))}"
+            for h in timeline_highlights[-20:]
+        )
+
+    user_prompt = f"""请为班级生成一份完整的学期发展报告。
+
+【学期】{semester_name}
+
+【班级信息（静态数据）】
+{class_text}
+
+【学生概况】
+{students_text}
+
+【学期统计数据】
+{stats_text}
+
+【事件类型分布】
+{event_dist}
+
+【学期关键事件时间线】
+{highlights_text if highlights_text else '暂无'}
+
+【报告要求】
+请生成一份专业、温暖、有洞察力的学期发展报告，包含以下部分：
+
+1. **学期概述**（200-300字）
+   - 简要总结本学期班级整体情况
+   - 结合班风关键词和班级特点
+
+2. **数据总览与分析**
+   - 解读统计数据：事件总数、评语数、沟通次数、活动方案数
+   - 分析事件类型分布（亮点/需关注/纠纷/纪律的占比及其含义）
+   - 指出值得关注的趋势和变化
+
+3. **学生发展分析**
+   - 基于学生画像和事件记录，分析班级学生的整体发展特点
+   - 指出特别突出的学生类型和需要关注的方向
+   - 不做个体诊断，只做群体层面的描述
+
+4. **班级管理亮点**
+   - 总结本学期班级管理的成功经验和亮点事件
+   - 肯定教师的努力和成效
+
+5. **需要关注的方向**
+   - 基于数据分析，指出下学期可以重点关注的方向
+   - 如：纠纷类型集中、纪律事件趋势、社交特点分布等
+
+6. **下学期建议**
+   - 具体的班级管理建议（3-5条）
+   - 建议的主题班会方向
+   - 家校沟通重点
+
+重要原则：
+- 使用数据进行支撑，不要空泛
+- 语气专业、温暖、有建设性
+- 所有学生引用使用"[学生]"占位符
+- 报告必须完整，不要截断
+- 末尾标注"（AI辅助生成，请审阅）"
+- 整体篇幅2000-3500字"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在是班级发展分析师。你善于从数据中发现趋势，从事件中提炼洞察，为教师提供有价值的学期总结和发展建议。"},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=4000)

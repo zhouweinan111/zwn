@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException
+import io
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from database import get_db
-from models import Semester
+from models import Semester, Student
 from pydantic import BaseModel
 from datetime import date
 from typing import Optional
+from services.ai_service import generate_semester_report
 
 
 class SemesterCreate(BaseModel):
@@ -98,42 +101,64 @@ async def delete_semester(semester_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{semester_id}/report")
-async def get_semester_report(semester_id: int, db: AsyncSession = Depends(get_db)):
-    """Generate a semester-end report with full timeline and statistics."""
+async def get_semester_report(
+    semester_id: int,
+    ai: bool = Query(default=False, description="Generate AI analysis"),
+    db: AsyncSession = Depends(get_db)
+):
+    """Generate a semester-end report with full timeline, statistics, and optional AI analysis."""
     result = await db.execute(select(Semester).where(Semester.id == semester_id))
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
 
-    from models import Event, CommentHistory, CommunicationLog, Student, ActivityPlan
+    from models import Event, CommentHistory, CommunicationLog, Student, ActivityPlan, ClassInfo
 
-    # Get all events for this semester
     events_result = await db.execute(
         select(Event).where(Event.semester_id == semester_id).order_by(Event.created_at.asc())
     )
     events = events_result.scalars().all()
 
-    # Get all comments for this semester
     comments_result = await db.execute(
         select(CommentHistory).where(CommentHistory.semester_id == semester_id).order_by(CommentHistory.generated_at.asc())
     )
     comments = comments_result.scalars().all()
 
-    # Get communication logs
     comms_result = await db.execute(
         select(CommunicationLog).where(CommunicationLog.semester_id == semester_id).order_by(CommunicationLog.created_at.asc())
     )
     comms = comms_result.scalars().all()
 
-    # Get activities
     activities_result = await db.execute(
         select(ActivityPlan).where(ActivityPlan.semester_id == semester_id).order_by(ActivityPlan.generated_at.asc())
     )
     activities = activities_result.scalars().all()
 
-    # Get all students
     students_result = await db.execute(select(Student))
     students = students_result.scalars().all()
+
+    # Class info
+    ci_result = await db.execute(select(ClassInfo).limit(1))
+    ci = ci_result.scalar_one_or_none()
+    class_info = None
+    if ci:
+        class_info = {
+            "grade": ci.grade, "student_count": ci.student_count,
+            "class_name": ci.class_name, "class_style_keywords": ci.class_style_keywords or [],
+            "development_goals": ci.development_goals, "resources": ci.resources,
+        }
+
+    # Student summaries
+    student_summaries = [
+        {
+            "name": s.name, "gender": s.gender, "role": s.role,
+            "character_tags": s.character_tags or [],
+            "interests": s.interests or [],
+            "social_tags": s.social_tags or [],
+            "behavior_notes": s.behavior_notes or "",
+        }
+        for s in students
+    ]
 
     # Statistics
     event_nature_counts = {}
@@ -146,53 +171,133 @@ async def get_semester_report(semester_id: int, db: AsyncSession = Depends(get_d
         if e.student_id:
             student_event_counts[e.student_id] = student_event_counts.get(e.student_id, 0) + 1
 
-    # Build timeline
+    # Timeline
     timeline = []
     for e in events:
         timeline.append({
-            "type": "event",
-            "date": e.created_at.isoformat() if e.created_at else "",
-            "nature": e.event_nature,
-            "description": e.description,
+            "type": "event", "date": e.created_at.isoformat() if e.created_at else "",
+            "nature": e.event_nature, "description": e.description,
         })
     for c in comments:
         timeline.append({
-            "type": "comment",
-            "date": c.generated_at.isoformat() if c.generated_at else "",
-            "student_id": c.student_id,
-            "style": c.style,
+            "type": "comment", "date": c.generated_at.isoformat() if c.generated_at else "",
+            "student_id": c.student_id, "style": c.style,
         })
     for cm in comms:
         timeline.append({
-            "type": "communication",
-            "date": cm.created_at.isoformat() if cm.created_at else "",
+            "type": "communication", "date": cm.created_at.isoformat() if cm.created_at else "",
             "student_id": cm.student_id,
         })
     for a in activities:
         timeline.append({
-            "type": "activity",
-            "date": a.generated_at.isoformat() if a.generated_at else "",
-            "activity_type": a.activity_type,
-            "topic": a.topic,
+            "type": "activity", "date": a.generated_at.isoformat() if a.generated_at else "",
+            "activity_type": a.activity_type, "topic": a.topic,
         })
-
     timeline.sort(key=lambda x: x["date"])
 
-    return {
+    statistics = {
+        "total_events": len(events),
+        "event_nature_counts": event_nature_counts,
+        "total_comments": len(comments),
+        "total_communications": len(comms),
+        "total_activities": len(activities),
+        "student_count": len(students),
+    }
+
+    response = {
         "semester": {
-            "id": semester.id,
-            "name": semester.name,
+            "id": semester.id, "name": semester.name,
             "start_date": semester.start_date.isoformat() if semester.start_date else "",
             "end_date": semester.end_date.isoformat() if semester.end_date else "",
         },
-        "statistics": {
-            "total_events": len(events),
-            "event_nature_counts": event_nature_counts,
-            "total_comments": len(comments),
-            "total_communications": len(comms),
-            "total_activities": len(activities),
-            "student_count": len(students),
-            "most_active_student_ids": sorted(student_event_counts, key=student_event_counts.get, reverse=True)[:5],
-        },
+        "statistics": statistics,
         "timeline": timeline,
+        "ai_analysis": None,
     }
+
+    # Generate AI analysis if requested
+    if ai:
+        response["ai_analysis"] = await generate_semester_report(
+            semester_name=semester.name,
+            statistics=statistics,
+            class_info=class_info,
+            student_summaries=student_summaries,
+            event_nature_counts=event_nature_counts,
+            timeline_highlights=timeline,
+        )
+
+    return response
+
+
+@router.get("/{semester_id}/export-word")
+async def export_semester_report_word(semester_id: int, db: AsyncSession = Depends(get_db)):
+    """Export semester report as Word document."""
+    # Get report data
+    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+    semester = result.scalar_one_or_none()
+    if not semester:
+        raise HTTPException(status_code=404, detail="学期不存在")
+
+    from models import Event, CommentHistory, CommunicationLog, ActivityPlan, Student, ClassInfo
+
+    events_result = await db.execute(select(Event).where(Event.semester_id == semester_id).order_by(Event.created_at.asc()))
+    events = events_result.scalars().all()
+    students_result = await db.execute(select(Student))
+    students = students_result.scalars().all()
+    ci_result = await db.execute(select(ClassInfo).limit(1))
+    ci = ci_result.scalar_one_or_none()
+
+    event_nature_counts = {}
+    for e in events:
+        nature = e.event_nature
+        event_nature_counts[nature] = event_nature_counts.get(nature, 0) + 1
+
+    # Build timeline
+    timeline = []
+    for e in events:
+        timeline.append(f"[{e.event_nature}] {e.description} ({e.created_at.strftime('%m/%d') if e.created_at else ''})")
+
+    # Try python-docx, fall back to plain text
+    try:
+        from docx import Document
+        from docx.shared import Pt, Inches
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+        doc = Document()
+        style = doc.styles['Normal']
+        style.font.name = 'SimSun'
+        style.font.size = Pt(11)
+
+        title = doc.add_heading(f'{semester.name} — 学期发展报告', 0)
+        title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+        doc.add_paragraph(f'班级：{ci.class_name if ci else ""}  |  年级：{ci.grade if ci else ""}年级  |  学生人数：{len(students)}')
+        doc.add_paragraph(f'学期时间：{semester.start_date} ~ {semester.end_date}')
+
+        doc.add_heading('一、数据统计', 1)
+        doc.add_paragraph(f'事件记录总数：{len(events)}')
+        doc.add_paragraph(f'事件类型分布：{event_nature_counts}')
+        doc.add_paragraph(f'学生人数：{len(students)}')
+
+        doc.add_heading('二、学期时间线', 1)
+        for item in timeline:
+            doc.add_paragraph(item, style='List Bullet')
+
+        doc.add_heading('三、说明', 1)
+        doc.add_paragraph('本报告由班主任AI助手自动生成。数据来源于学期内的事件记录、评语生成、家校沟通和活动设计方案。')
+
+        output = io.BytesIO()
+        doc.save(output)
+        output.seek(0)
+        return StreamingResponse(output,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f"attachment; filename={semester.name}_学期报告.docx"})
+    except ImportError:
+        # Fallback: plain text
+        lines = [f"{semester.name} — 学期发展报告", "", f"班级：{ci.class_name if ci else ''} 年级{ci.grade if ci else ''}", "",
+                 "=== 数据统计 ===", f"事件总数：{len(events)}", f"事件分布：{event_nature_counts}", "", "=== 时间线 ==="]
+        lines.extend(timeline)
+        text = "\n".join(lines)
+        return StreamingResponse(io.BytesIO(text.encode('utf-8')),
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename={semester.name}_学期报告.txt"})

@@ -196,8 +196,11 @@ export const semestersApi = {
     request<Semester>('/semesters/', { method: 'POST', body: JSON.stringify(data) }),
   activate: (id: number) =>
     request<Semester>(`/semesters/${id}/activate`, { method: 'POST' }),
-  getReport: (id: number) =>
-    request<SemesterReport>(`/semesters/${id}/report`),
+  getReport: (id: number, ai?: boolean) =>
+    request<SemesterReport>(`/semesters/${id}/report${ai ? '?ai=true' : ''}`),
+  exportWord: (id: number) => {
+    window.open(`/api/semesters/${id}/export-word`, '_blank');
+  },
 };
 
 // Activities
