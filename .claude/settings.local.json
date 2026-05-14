@@ -58,7 +58,12 @@
       "Bash(grep -n \"as any\\\\|: any\" src/pages/*.tsx)",
       "Bash(rm -f D:/aidata/pj2/backend/class_ai.db)",
       "Bash(rm -rf __pycache__ services/__pycache__)",
-      "Bash(find . -name \"*.pyc\" -delete)"
+      "Bash(find . -name \"*.pyc\" -delete)",
+      "Bash(taskkill:*)",
+      "Bash(awk '{print $5}')",
+      "Bash(xargs -I{} taskkill //PID {} //F)",
+      "Bash(python -u scripts/generate_test_data.py)",
+      "Bash(python:*)"
     ]
   }
 }
