@@ -94,7 +94,7 @@ export default function EventForm() {
         {/* Step 2: Event Nature */}
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
           <h3 className="font-semibold text-gray-800 mb-3">第二步：选择事件性质</h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {Object.entries(EVENT_NATURES).map(([key, label]) => (
               <button
                 key={key}

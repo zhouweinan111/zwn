@@ -36,7 +36,7 @@ export default function TreeHole() {
       <p className="text-sm text-gray-400 mb-6">一个安全的情绪出口。所有内容默认本地存储，不上传云端。</p>
 
       {/* Mode selection */}
-      <div className="grid grid-cols-3 gap-3 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
         {TREEHOLE_MODES.map((m) => (
           <button
             key={m}

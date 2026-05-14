@@ -209,7 +209,7 @@ export default function StudentForm() {
         {/* Basic Info */}
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
           <h3 className="font-semibold text-gray-800 mb-4">基本信息</h3>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm text-gray-600 mb-1">姓名 *</label>
               <input
@@ -451,7 +451,7 @@ export default function StudentForm() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 mb-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                       <div>
                         <label className="block text-xs text-gray-500 mb-1">
                           家长标识（姓名+关系）

@@ -130,7 +130,7 @@ function MediationFlow() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-600 mb-1">纠纷类型</label>
               <select value={disputeType} onChange={(e) => setDisputeType(e.target.value)}
@@ -149,7 +149,7 @@ function MediationFlow() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-600 mb-1">发生场景</label>
               <select value={occurredDuring} onChange={(e) => setOccurredDuring(e.target.value)}
@@ -288,7 +288,7 @@ function DisciplinePanel() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm text-gray-600 mb-1">行为类型</label>
             <select value={behaviorType} onChange={(e) => setBehaviorType(e.target.value)}
@@ -331,7 +331,7 @@ function DisciplinePanel() {
       {result && !generating && (
         <div className="space-y-4">
           {/* Compliance guardrails */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-green-50 rounded-xl p-5 border border-green-100">
               <h4 className="font-semibold text-green-700 mb-2">✅ 可为清单</h4>
               {result.allowed_measures?.length > 0 ? (

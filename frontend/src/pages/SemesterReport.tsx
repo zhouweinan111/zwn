@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { semestersApi } from '../api';
 import type { Semester, SemesterReport } from '../types';
 import { EVENT_NATURES } from '../types';
+import { useConfirm } from '../components/ConfirmProvider';
 
 const NATURE_COLORS: Record<string, string> = {
   '亮点': '#22c55e', '需关注': '#f59e0b', '日常': '#3b82f6',
@@ -9,6 +10,7 @@ const NATURE_COLORS: Record<string, string> = {
 };
 
 export default function SemesterReportPage() {
+  const { showAlert } = useConfirm();
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [report, setReport] = useState<SemesterReport | null>(null);
@@ -26,7 +28,7 @@ export default function SemesterReportPage() {
   const loadReport = async (id: number) => {
     setLoading(true); setReport(null);
     try { setReport(await semestersApi.getReport(id)); }
-    catch (err: unknown) { alert((err as Error).message || String(err)); }
+    catch (err: unknown) { showAlert((err as Error).message || String(err)); }
     finally { setLoading(false); }
   };
 
@@ -34,11 +36,16 @@ export default function SemesterReportPage() {
     if (!selectedId) return;
     setAiLoading(true);
     try { setReport(await semestersApi.getReport(selectedId, true)); }
-    catch (err: unknown) { alert((err as Error).message || String(err)); }
+    catch (err: unknown) { showAlert((err as Error).message || String(err)); }
     finally { setAiLoading(false); }
   };
 
   const maxCount = report ? Math.max(1, ...Object.values(report.statistics.event_nature_counts)) : 1;
+
+  const statColors: Record<string, string> = {
+    indigo: 'text-indigo-600', green: 'text-green-600', blue: 'text-blue-600',
+    amber: 'text-amber-600', purple: 'text-purple-600',
+  };
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -85,7 +92,7 @@ export default function SemesterReportPage() {
           </div>
 
           {/* Statistics cards */}
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             {[
               { label: '事件记录', value: report.statistics.total_events, color: 'indigo' },
               { label: '生成评语', value: report.statistics.total_comments, color: 'green' },
@@ -94,7 +101,7 @@ export default function SemesterReportPage() {
               { label: '事件类型', value: Object.keys(report.statistics.event_nature_counts).length, color: 'purple' },
             ].map((c) => (
               <div key={c.label} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 text-center">
-                <div className={`text-2xl font-bold text-${c.color}-600`}>{c.value}</div>
+                <div className={`text-2xl font-bold ${statColors[c.color] || 'text-gray-600'}`}>{c.value}</div>
                 <div className="text-xs text-gray-400 mt-1">{c.label}</div>
               </div>
             ))}

@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import { observationsApi, studentsApi } from '../api';
 import type { Student } from '../types';
 import { OBSERVATION_TYPES } from '../types';
+import { useConfirm } from '../components/ConfirmProvider';
+import { useSemester } from '../contexts/SemesterContext';
 
 export default function ObservationPage() {
+  const { showAlert } = useConfirm();
+  const { semesterId } = useSemester();
   const [tab, setTab] = useState<'analyze' | 'overview'>('overview');
   const [students, setStudents] = useState<Student[]>([]);
 
@@ -33,14 +37,18 @@ export default function ObservationPage() {
         </button>
       </div>
 
-      {tab === 'overview' ? <OverviewPanel students={students} /> : <AnalyzePanel students={students} />}
+      {tab === 'overview' ? (
+        <OverviewPanel students={students} semesterId={semesterId} />
+      ) : (
+        <AnalyzePanel students={students} showAlert={showAlert} />
+      )}
     </div>
   );
 }
 
 /* ============ Overview Panel ============ */
 
-function OverviewPanel({ students }: { students: Student[] }) {
+function OverviewPanel({ students, semesterId }: { students: Student[]; semesterId: number | null }) {
   const [overview, setOverview] = useState<Array<{
     student_id: number; name: string; concern_count: number;
     character_tags: string[]; behavior_notes: string;
@@ -48,11 +56,11 @@ function OverviewPanel({ students }: { students: Student[] }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    observationsApi.overview(1).then((data) => {
+    observationsApi.overview(1, semesterId ?? undefined).then((data) => {
       setOverview(data);
       setLoading(false);
     });
-  }, []);
+  }, [semesterId]);
 
   if (loading) {
     return <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600" /></div>;
@@ -104,7 +112,7 @@ function OverviewPanel({ students }: { students: Student[] }) {
 
 /* ============ Analyze Panel ============ */
 
-function AnalyzePanel({ students }: { students: Student[] }) {
+function AnalyzePanel({ students, showAlert }: { students: Student[]; showAlert: (msg: string) => void }) {
   const [studentId, setStudentId] = useState<number | null>(null);
   const [observationType, setObservationType] = useState('');
   const [description, setDescription] = useState('');
@@ -149,7 +157,7 @@ function AnalyzePanel({ students }: { students: Student[] }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm text-gray-600 mb-1">观察类型（可选）</label>
             <select value={observationType} onChange={(e) => setObservationType(e.target.value)}

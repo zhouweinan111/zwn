@@ -74,7 +74,7 @@ export default function StudentDetail() {
           {/* Basic Info */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
             <h3 className="font-semibold text-gray-800 mb-4">基本信息</h3>
-            <div className="grid grid-cols-3 gap-4 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
               <div><span className="text-gray-400">性别：</span>{profile.gender || '-'}</div>
               <div><span className="text-gray-400">角色：</span>{profile.role || '-'}</div>
               <div><span className="text-gray-400">年级：</span>待补充</div>

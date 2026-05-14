@@ -67,7 +67,7 @@ export default function ClassInfoPage() {
       <div className="max-w-2xl mx-auto">
         <h2 className="text-2xl font-bold text-gray-800 mb-6">{info ? '编辑班级信息' : '设置班级信息'}</h2>
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-600 mb-1">年级</label>
               <input type="number" value={form.grade} onChange={(e) => setForm({ ...form, grade: Number(e.target.value) })}
@@ -150,7 +150,7 @@ export default function ClassInfoPage() {
       </div>
       {info && (
         <div className="space-y-4">
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 grid grid-cols-3 gap-4">
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div><span className="text-gray-400 text-sm">年级</span><p className="text-lg font-semibold">{info.grade}年级</p></div>
             <div><span className="text-gray-400 text-sm">班级人数</span><p className="text-lg font-semibold">{info.student_count}人</p></div>
             <div><span className="text-gray-400 text-sm">班级名称</span><p className="text-lg font-semibold">{info.class_name || '-'}</p></div>

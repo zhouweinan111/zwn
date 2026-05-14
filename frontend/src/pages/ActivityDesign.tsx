@@ -66,7 +66,7 @@ export default function ActivityDesign() {
           {/* Input Card */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 mb-6">
             <h3 className="font-semibold text-gray-800 mb-4">设计新活动</h3>
-            <div className="grid grid-cols-2 gap-4 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm text-gray-600 mb-1">活动类型</label>
                 <select value={activityType} onChange={(e) => setActivityType(e.target.value)}
@@ -128,14 +128,28 @@ export default function ActivityDesign() {
           ) : (
             <div className="space-y-3">
               {history.map((item) => (
-                <div key={item.id} onClick={() => handleViewPlan(item.id)}
-                  className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer">
+                <div key={item.id} className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
                   <div className="flex items-center justify-between mb-2">
                     <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs rounded-full">{item.activity_type}</span>
-                    <span className="text-xs text-gray-400">{new Date(item.generated_at).toLocaleDateString('zh-CN')}</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          await activitiesApi.toggleStar(item.id);
+                          loadHistory();
+                        }}
+                        className={`text-sm ${(item as any).starred ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}`}
+                        title={(item as any).starred ? '取消收藏' : '收藏'}
+                      >
+                        {(item as any).starred ? '★' : '☆'}
+                      </button>
+                      <span className="text-xs text-gray-400">{new Date(item.generated_at).toLocaleDateString('zh-CN')}</span>
+                    </div>
                   </div>
-                  <h4 className="font-medium text-gray-800">{item.topic}</h4>
-                  <p className="text-sm text-gray-500 mt-1 line-clamp-2">{item.plan_preview}</p>
+                  <div onClick={() => handleViewPlan(item.id)} className="cursor-pointer">
+                    <h4 className="font-medium text-gray-800">{item.topic}</h4>
+                    <p className="text-sm text-gray-500 mt-1 line-clamp-2">{item.plan_preview}</p>
+                  </div>
                 </div>
               ))}
             </div>
