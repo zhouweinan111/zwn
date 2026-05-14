@@ -45,13 +45,41 @@
   --color-amber-50: #FFF5EB;
 }
 
-body {
-  @apply min-h-screen m-0;
-  background-color: #FAFAF7;
-  color: #3D3832;
-  font-family: 'Noto Sans SC', system-ui, sans-serif;
+@layer base {
+  body {
+    @apply m-0 min-h-screen antialiased;
+    background-color: #FAFAF7;
+    color: #3D3832;
+    font-family: 'Noto Sans SC', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Noto Serif SC', serif !important;
+    letter-spacing: 0.02em;
+  }
+
+  h1 { font-weight: 700; }
+  h2 { font-weight: 600; }
+  h3 { font-weight: 600; }
+  h4 { font-weight: 500; font-family: 'Noto Sans SC', system-ui, sans-serif !important; }
 }
 
-h1, h2, h3 {
-  font-family: 'Noto Serif SC', serif;
+/* Subtle paper texture on cards */
+.bg-white {
+  background-color: #FEFEFB;
+}
+
+/* Refined card styling — barely-there shadow, warm border */
+.shadow-sm {
+  box-shadow: 0 1px 2px 0 rgba(45, 40, 35, 0.04);
+}
+
+/* Sidebar brand area */
+.sidebar-brand {
+  background: linear-gradient(135deg, #2C3E50 0%, #3D3832 100%);
+}
+
+.sidebar-brand h1 {
+  font-family: 'Noto Serif SC', serif !important;
+  letter-spacing: 0.04em;
 }

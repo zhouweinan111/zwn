@@ -57,9 +57,9 @@ export default function Layout() {
         fixed inset-y-0 left-0 z-50 w-64 transition-transform
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
-        <div className="p-4 border-b border-gray-100">
-          <h1 className="text-lg font-bold text-indigo-600" style={{fontFamily: "'Noto Serif SC', serif"}}>瀛怀朝夕</h1>
-          <p className="text-xs text-gray-400 mt-1">瀛怀纳山海，朝夕伴师行</p>
+        <div className="sidebar-brand p-4">
+          <h1 className="text-lg font-bold text-white mb-1">瀛怀朝夕</h1>
+          <p className="text-xs text-gray-300/80 leading-relaxed">瀛怀纳山海<br/>朝夕伴师行</p>
         </div>
 
         {/* Semester Selector */}
