@@ -1,6 +1,57 @@
 @import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=Noto+Serif+SC:wght@400;600;700&display=swap');
+
+@theme {
+  --color-ink: #2C3E50;
+  --color-ink-light: #546E7A;
+  --color-warm-red: #C0392B;
+  --color-amber: #E67E22;
+  --color-rice: #FAFAF7;
+  --color-paper: #F5F4F0;
+  --color-cream: #FFFFFF;
+  --color-ink-border: #E8E4DF;
+  --color-ink-muted: #B0A89E;
+  --color-ink-text: #3D3832;
+  /* Override indigo palette to use ink colors (new design system) */
+  --color-indigo-50: #F0F2F4;
+  --color-indigo-100: #DCE1E6;
+  --color-indigo-200: #BCC5CD;
+  --color-indigo-300: #93A0AB;
+  --color-indigo-400: #6B7C8A;
+  --color-indigo-500: #546E7A;
+  --color-indigo-600: #2C3E50;
+  --color-indigo-700: #243342;
+  --color-indigo-800: #1C2833;
+  --color-indigo-900: #141D25;
+  /* Override gray palette to use warm rice-paper grays */
+  --color-gray-50: #FAFAF7;
+  --color-gray-100: #F5F4F0;
+  --color-gray-200: #E8E4DF;
+  --color-gray-300: #D4CFC7;
+  --color-gray-400: #B0A89E;
+  --color-gray-500: #8C8278;
+  --color-gray-600: #6B6258;
+  --color-gray-700: #4A423A;
+  --color-gray-800: #3D3832;
+  --color-gray-900: #2A2520;
+  /* Override green to match design system */
+  --color-green-600: #27AE60;
+  --color-green-50: #EDFBF4;
+  /* Override red to match design system */
+  --color-red-600: #C0392B;
+  --color-red-50: #FDF0EE;
+  /* Override amber to match design system */
+  --color-amber-600: #E67E22;
+  --color-amber-50: #FFF5EB;
+}
 
 body {
-  @apply bg-gray-50 text-gray-900 min-h-screen m-0;
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  @apply min-h-screen m-0;
+  background-color: #FAFAF7;
+  color: #3D3832;
+  font-family: 'Noto Sans SC', system-ui, sans-serif;
+}
+
+h1, h2, h3 {
+  font-family: 'Noto Serif SC', serif;
 }

@@ -13,8 +13,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="小学班主任AI助手",
-    description="一个有记忆、会成长的AI班主任助手",
+    title="瀛怀朝夕 — 班主任AI助手",
+    description="瀛怀纳山海，朝夕伴师行 — 一个有记忆、会成长的AI班主任助手",
     version="0.1.0",
     lifespan=lifespan,
 )

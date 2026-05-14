@@ -58,8 +58,8 @@ export default function Layout() {
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         <div className="p-4 border-b border-gray-100">
-          <h1 className="text-lg font-bold text-indigo-600">班主任AI助手</h1>
-          <p className="text-xs text-gray-400 mt-1">有记忆·会成长</p>
+          <h1 className="text-lg font-bold text-indigo-600" style={{fontFamily: "'Noto Serif SC', serif"}}>瀛怀朝夕</h1>
+          <p className="text-xs text-gray-400 mt-1">瀛怀纳山海，朝夕伴师行</p>
         </div>
 
         {/* Semester Selector */}

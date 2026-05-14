@@ -29,7 +29,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="bg-white rounded-xl p-8 shadow-sm border border-gray-100 w-full max-w-sm">
-        <h2 className="text-xl font-bold text-gray-800 mb-2">班主任AI助手</h2>
+        <h2 className="text-xl font-bold text-gray-800 mb-2" style={{fontFamily: "'Noto Serif SC', serif"}}>瀛怀朝夕</h2>
+        <p className="text-xs text-gray-400 mb-1">瀛怀纳山海，朝夕伴师行</p>
         <p className="text-sm text-gray-500 mb-4">请输入访问令牌以继续</p>
         <input
           type="password"
