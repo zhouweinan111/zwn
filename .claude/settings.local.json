@@ -55,7 +55,10 @@
       "Bash(python -c \"from openpyxl.worksheet.datavalidation import DataValidation; print\\('OK'\\)\")",
       "Bash(python -c \"from main import app; print\\('OK'\\)\")",
       "Bash(find src/pages -name \"*.tsx\" -exec sed -i 's/catch \\(err: any\\)/catch \\(err: unknown\\)/g' {} +)",
-      "Bash(grep -n \"as any\\\\|: any\" src/pages/*.tsx)"
+      "Bash(grep -n \"as any\\\\|: any\" src/pages/*.tsx)",
+      "Bash(rm -f D:/aidata/pj2/backend/class_ai.db)",
+      "Bash(rm -rf __pycache__ services/__pycache__)",
+      "Bash(find . -name \"*.pyc\" -delete)"
     ]
   }
 }

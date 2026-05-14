@@ -39,7 +39,7 @@ BACKOFF_BASE = 1.0
 
 
 async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1.0) -> str:
-    """Call AI API with retry logic."""
+    """Call AI API with retry logic. Disables thinking mode for GLM to avoid empty output."""
     last_error = None
     for attempt in range(MAX_RETRIES):
         try:
@@ -48,10 +48,24 @@ async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1
                 messages=messages,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                extra_body={"thinking": {"type": "disabled"}},
             )
-            content = response.choices[0].message.content
-            if content is None:
+            choice = response.choices[0]
+            content = choice.message.content
+
+            # GLM may return empty content when thinking mode consumes all tokens
+            if not content:
+                # Try reasoning_content as fallback
+                reasoning = getattr(choice.message, 'reasoning_content', None)
+                if reasoning:
+                    logger.warning("AI returned empty content, using reasoning_content as fallback")
+                    return reasoning
+                if choice.finish_reason == "length":
+                    raise RuntimeError(
+                        f"AI输出被截断（max_tokens={max_tokens}不足），请稍后重试"
+                    )
                 raise RuntimeError("AI returned empty response")
+
             return content
         except APIStatusError as e:
             last_error = e
@@ -132,6 +146,12 @@ async def generate_comment(
 {f"9. 额外要求：{custom_instruction}" if custom_instruction else ""}
 
 请直接输出评语内容，不需要标题或前缀。"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=2000)
 
 
 async def generate_communication_reply(
