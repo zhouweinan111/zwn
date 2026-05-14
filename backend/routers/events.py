@@ -14,6 +14,7 @@ async def list_events(
     student_id: int = None,
     event_type: str = None,
     event_nature: str = None,
+    semester_id: int = None,
     limit: int = Query(default=50, le=200),
     db: AsyncSession = Depends(get_db)
 ):
@@ -27,6 +28,8 @@ async def list_events(
         query = query.where(Event.event_type == event_type)
     if event_nature:
         query = query.where(Event.event_nature == event_nature)
+    if semester_id is not None:
+        query = query.where(Event.semester_id == semester_id)
     query = query.limit(limit)
     result = await db.execute(query)
     return result.scalars().all()

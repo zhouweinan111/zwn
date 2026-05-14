@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 from database import get_db
-from models import Parent
-from schemas import ParentCreate, ParentUpdate, ParentOut
+from models import Parent, Student
+from schemas import ParentCreate, ParentUpdate, ParentOut, ParentWithStudentOut
 
 router = APIRouter(prefix="/api/parents", tags=["parents"])
 
@@ -15,6 +16,39 @@ async def list_parents(student_id: int = None, db: AsyncSession = Depends(get_db
         query = query.where(Parent.student_id == student_id)
     result = await db.execute(query)
     return result.scalars().all()
+
+
+@router.get("/with-student", response_model=list[ParentWithStudentOut])
+async def list_parents_with_student(
+    student_name: str = Query(default=None),
+    availability: str = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """List parents with student names, optional search/filter."""
+    query = select(Parent).options(joinedload(Parent.student))
+    if student_name:
+        query = query.join(Parent.student).where(Student.name.ilike(f"%{student_name}%"))
+    result = await db.execute(query)
+    parents = result.unique().scalars().all()
+    out = []
+    for p in parents:
+        d = {
+            "id": p.id,
+            "student_id": p.student_id,
+            "name": p.name or "",
+            "relation_type": p.relation_type or "",
+            "education_style": p.education_style or "",
+            "communication_notes": p.communication_notes or "",
+            "availability": p.availability or [],
+            "created_at": p.created_at,
+            "updated_at": p.updated_at,
+            "student_name": p.student.name if p.student else "",
+        }
+        # Filter by availability if requested
+        if availability and availability not in (p.availability or []):
+            continue
+        out.append(d)
+    return out
 
 
 @router.get("/{parent_id}", response_model=ParentOut)

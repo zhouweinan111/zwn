@@ -76,6 +76,10 @@ class ParentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ParentWithStudentOut(ParentOut):
+    student_name: str = ""
+
+
 # --- ClassInfo ---
 class ClassInfoCreate(BaseModel):
     grade: int
@@ -235,3 +239,30 @@ class ObservationAnalysis(BaseModel):
     pattern_summary: str = ""
     talk_strategies: str = ""
     warning_level: str = ""  # 正常 / 关注 / 重点关注
+
+
+# --- Knowledge Base ---
+class KnowledgeEntryCreate(BaseModel):
+    category: str  # "parent_type" or "common_scenario"
+    entry_key: str = ""
+    field_1: str = ""
+    field_2: str = ""
+
+
+class KnowledgeEntryUpdate(BaseModel):
+    entry_key: Optional[str] = None
+    field_1: Optional[str] = None
+    field_2: Optional[str] = None
+    sort_order: Optional[int] = None
+
+
+class KnowledgeEntryOut(BaseModel):
+    id: int
+    category: str
+    entry_key: str
+    field_1: str
+    field_2: str
+    sort_order: int
+    created_at: datetime
+
+    model_config = {"from_attributes": True}

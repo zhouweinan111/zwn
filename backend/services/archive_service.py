@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
-from models import Student, Parent, Event
+from models import Student, Parent, Event, CommunicationLog
 
 
 async def get_student_full_profile(db: AsyncSession, student_id: int) -> dict:
@@ -77,9 +77,18 @@ async def get_student_timeline(db: AsyncSession, student_id: int) -> list[dict]:
     )
     comments = comments_result.scalars().all()
 
+    # Also fetch communication logs for this student
+    comms_result = await db.execute(
+        select(CommunicationLog).where(
+            CommunicationLog.student_id == student_id
+        ).order_by(CommunicationLog.created_at.desc())
+    )
+    comms = comms_result.scalars().all()
+
     timeline = []
     for e in events:
         timeline.append({
+            "id": e.id,
             "type": "event",
             "event_nature": e.event_nature,
             "description": e.description,
@@ -91,6 +100,13 @@ async def get_student_timeline(db: AsyncSession, student_id: int) -> list[dict]:
             "style": c.style,
             "content": c.content[:100] + "..." if len(c.content) > 100 else c.content,
             "date": c.generated_at.isoformat() if c.generated_at else "",
+        })
+    for cl in comms:
+        timeline.append({
+            "id": cl.id,
+            "type": "communication",
+            "incoming_message": cl.incoming_message[:100] + "..." if len(cl.incoming_message) > 100 else cl.incoming_message,
+            "date": cl.created_at.isoformat() if cl.created_at else "",
         })
 
     timeline.sort(key=lambda x: x["date"], reverse=True)

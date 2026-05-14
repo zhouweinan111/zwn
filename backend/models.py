@@ -88,6 +88,7 @@ class CommentHistory(Base):
     content = Column(Text, default="")
     style = Column(String(50), default="")
     generated_at = Column(DateTime, default=datetime.utcnow)
+    starred = Column(Boolean, default=False)
 
 
 class CommunicationLog(Base):
@@ -102,6 +103,7 @@ class CommunicationLog(Base):
     reply_strategies = Column(JSON, default=list)
     selected_reply = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
+    starred = Column(Boolean, default=False)
 
 
 class ActivityPlan(Base):
@@ -113,3 +115,17 @@ class ActivityPlan(Base):
     topic = Column(String(200), default="")
     plan = Column(Text, default="")
     generated_at = Column(DateTime, default=datetime.utcnow)
+    starred = Column(Boolean, default=False)
+
+
+class KnowledgeEntry(Base):
+    __tablename__ = "knowledge_entries"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    category = Column(String(50), nullable=False, default="")  # "parent_type" or "common_scenario"
+    entry_key = Column(String(100), default="")
+    field_1 = Column(Text, default="")  # description or scenario
+    field_2 = Column(Text, default="")  # tips or principle
+    sort_order = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

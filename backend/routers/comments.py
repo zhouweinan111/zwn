@@ -66,3 +66,14 @@ async def get_comment_history(student_id: int, db: AsyncSession = Depends(get_db
         select(CommentHistory).where(CommentHistory.student_id == student_id).order_by(CommentHistory.generated_at.desc())
     )
     return result.scalars().all()
+
+
+@router.patch("/history/{comment_id}/star")
+async def toggle_comment_star(comment_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(CommentHistory).where(CommentHistory.id == comment_id))
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    record.starred = not record.starred
+    await db.commit()
+    return {"starred": record.starred}

@@ -87,11 +87,15 @@ async def generate_activity(data: ActivityRequest, db: AsyncSession = Depends(ge
 
 
 @router.get("/history")
-async def get_activity_history(db: AsyncSession = Depends(get_db)):
-    """Get list of previously generated activity plans."""
-    result = await db.execute(
-        select(ActivityPlan).order_by(ActivityPlan.generated_at.desc()).limit(20)
-    )
+async def get_activity_history(
+    semester_id: int = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get list of previously generated activity plans, optionally filtered by semester."""
+    query = select(ActivityPlan).order_by(ActivityPlan.generated_at.desc())
+    if semester_id is not None:
+        query = query.where(ActivityPlan.semester_id == semester_id)
+    result = await db.execute(query.limit(20))
     plans = result.scalars().all()
     return [
         {
@@ -100,6 +104,7 @@ async def get_activity_history(db: AsyncSession = Depends(get_db)):
             "topic": p.topic,
             "generated_at": p.generated_at.isoformat() if p.generated_at else "",
             "plan_preview": p.plan[:200] + "..." if len(p.plan) > 200 else p.plan,
+            "starred": p.starred,
         }
         for p in plans
     ]
@@ -119,3 +124,14 @@ async def get_activity_plan(plan_id: int, db: AsyncSession = Depends(get_db)):
         "plan": plan.plan,
         "generated_at": plan.generated_at.isoformat() if plan.generated_at else "",
     }
+
+
+@router.patch("/history/{plan_id}/star")
+async def toggle_activity_star(plan_id: int, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(ActivityPlan).where(ActivityPlan.id == plan_id))
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    record.starred = not record.starred
+    await db.commit()
+    return {"starred": record.starred}

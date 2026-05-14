@@ -19,13 +19,14 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
     if not profile:
         raise HTTPException(status_code=404, detail="学生不存在")
 
+    semester_id = await get_active_semester_id(db)
+
     # Get concern-tagged events
-    concern_result = await db.execute(
-        select(Event).where(
-            Event.student_id == data.student_id,
-            Event.event_nature.in_(["需关注"])
-        ).order_by(Event.created_at.desc()).limit(20)
-    )
+    concern_query = select(Event).where(
+        Event.student_id == data.student_id,
+        Event.event_nature.in_(["需关注"])
+    ).where(Event.semester_id == semester_id).order_by(Event.created_at.desc()).limit(20)
+    concern_result = await db.execute(concern_query)
     concern_events = [
         {
             "event_nature": e.event_nature,
@@ -36,11 +37,10 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
     ]
 
     # Get all events for this student
-    all_result = await db.execute(
-        select(Event).where(
-            Event.student_id == data.student_id
-        ).order_by(Event.created_at.desc()).limit(30)
-    )
+    all_query = select(Event).where(
+        Event.student_id == data.student_id
+    ).where(Event.semester_id == semester_id).order_by(Event.created_at.desc()).limit(30)
+    all_result = await db.execute(all_query)
     all_events = [
         {
             "event_nature": e.event_nature,
@@ -89,6 +89,7 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 @router.get("/overview")
 async def get_class_observation_overview(
     threshold: int = Query(default=2, ge=1, le=20),
+    semester_id: int = None,
     db: AsyncSession = Depends(get_db)
 ):
     """Get a class-wide overview of students with concern events exceeding threshold."""
@@ -99,12 +100,13 @@ async def get_class_observation_overview(
 
     overview = []
     for student in students:
-        count_result = await db.execute(
-            select(Event).where(
-                Event.student_id == student.id,
-                Event.event_nature == "需关注"
-            )
+        query = select(Event).where(
+            Event.student_id == student.id,
+            Event.event_nature == "需关注"
         )
+        if semester_id is not None:
+            query = query.where(Event.semester_id == semester_id)
+        count_result = await db.execute(query)
         count = len(count_result.scalars().all())
 
         if count >= threshold:
