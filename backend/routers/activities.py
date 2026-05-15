@@ -7,6 +7,7 @@ from schemas import ActivityRequest
 from services.ai_service import generate_activity_plan
 from services.archive_service import get_class_timeline
 from routers.semesters import get_active_semester_id
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
 
@@ -89,13 +90,15 @@ async def generate_activity(data: ActivityRequest, db: AsyncSession = Depends(ge
 @router.get("/history")
 async def get_activity_history(
     semester_id: int = None,
+    p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db)
 ):
     """Get list of previously generated activity plans, optionally filtered by semester."""
     query = select(ActivityPlan).order_by(ActivityPlan.generated_at.desc())
     if semester_id is not None:
         query = query.where(ActivityPlan.semester_id == semester_id)
-    result = await db.execute(query.limit(20))
+    query = query.offset(p["offset"]).limit(p["limit"])
+    result = await db.execute(query)
     plans = result.scalars().all()
     return [
         {

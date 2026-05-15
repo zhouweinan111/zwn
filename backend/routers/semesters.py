@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from datetime import date
 from typing import Optional
 from services.ai_service import generate_semester_report
+from dependencies import pagination
 
 
 class SemesterCreate(BaseModel):
@@ -34,8 +35,13 @@ async def get_active_semester_id(db: AsyncSession) -> int | None:
 
 
 @router.get("/")
-async def list_semesters(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Semester).order_by(Semester.start_date.desc()))
+async def list_semesters(
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Semester).order_by(Semester.start_date.desc()).offset(p["offset"]).limit(p["limit"])
+    )
     return result.scalars().all()
 
 

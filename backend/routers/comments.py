@@ -7,6 +7,7 @@ from schemas import CommentRequest, BatchCommentRequest
 from services.ai_service import generate_comment
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/comments", tags=["comments"])
 
@@ -61,9 +62,17 @@ async def generate_batch_comments(data: BatchCommentRequest, db: AsyncSession = 
 
 
 @router.get("/history/{student_id}")
-async def get_comment_history(student_id: int, db: AsyncSession = Depends(get_db)):
+async def get_comment_history(
+    student_id: int,
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
-        select(CommentHistory).where(CommentHistory.student_id == student_id).order_by(CommentHistory.generated_at.desc())
+        select(CommentHistory)
+        .where(CommentHistory.student_id == student_id)
+        .order_by(CommentHistory.generated_at.desc())
+        .offset(p["offset"])
+        .limit(p["limit"])
     )
     return result.scalars().all()
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { studentsApi, parentsApi } from '../api';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { studentsApi, parentsApi, importApi } from '../api';
 import type { Parent } from '../types';
 import { CHARACTER_TAGS, INTEREST_OPTIONS, EDUCATION_STYLES } from '../types';
 
@@ -202,9 +202,35 @@ export default function StudentForm() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">
-        {isEdit ? '编辑学生档案' : '添加学生'}
-      </h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-bold text-gray-800">
+          {isEdit ? '编辑学生档案' : '添加学生'}
+        </h2>
+        {!isEdit && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => importApi.downloadStudentTemplate()}
+              className="px-4 py-2 border border-green-300 text-green-700 rounded-lg text-sm hover:bg-green-50"
+            >
+              📥 下载Excel模板
+            </button>
+            <Link
+              to="/students"
+              className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
+            >
+              返回批量导入
+            </Link>
+          </div>
+        )}
+      </div>
+      {!isEdit && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-6 text-sm text-blue-700">
+          如需一次性导入多个学生，建议使用「
+          <Link to="/students" className="underline font-medium">批量导入</Link>
+          」功能。先下载Excel模板 → 填写 → 上传即可。
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Basic Info */}
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">

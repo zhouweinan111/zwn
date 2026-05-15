@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Boolean, Date
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Boolean, Date, Index
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -36,6 +36,9 @@ class Student(Base):
 
 class Parent(Base):
     __tablename__ = "parents"
+    __table_args__ = (
+        Index("ix_parents_student_id", "student_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
@@ -66,6 +69,11 @@ class ClassInfo(Base):
 
 class Event(Base):
     __tablename__ = "events"
+    __table_args__ = (
+        Index("ix_events_student_id", "student_id"),
+        Index("ix_events_semester_id", "semester_id"),
+        Index("ix_events_semester_nature", "semester_id", "event_nature"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
@@ -81,6 +89,10 @@ class Event(Base):
 
 class CommentHistory(Base):
     __tablename__ = "comments_history"
+    __table_args__ = (
+        Index("ix_comments_history_student_id", "student_id"),
+        Index("ix_comments_history_semester_id", "semester_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
@@ -93,6 +105,11 @@ class CommentHistory(Base):
 
 class CommunicationLog(Base):
     __tablename__ = "communication_log"
+    __table_args__ = (
+        Index("ix_communication_log_student_id", "student_id"),
+        Index("ix_communication_log_parent_id", "parent_id"),
+        Index("ix_communication_log_semester_id", "semester_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
@@ -108,6 +125,9 @@ class CommunicationLog(Base):
 
 class ActivityPlan(Base):
     __tablename__ = "activity_plans"
+    __table_args__ = (
+        Index("ix_activity_plans_semester_id", "semester_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
@@ -120,6 +140,9 @@ class ActivityPlan(Base):
 
 class KnowledgeEntry(Base):
     __tablename__ = "knowledge_entries"
+    __table_args__ = (
+        Index("ix_knowledge_entries_category", "category"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     category = Column(String(50), nullable=False, default="")  # "parent_type" or "common_scenario"

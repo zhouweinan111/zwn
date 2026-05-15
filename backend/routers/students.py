@@ -4,13 +4,19 @@ from sqlalchemy import select
 from database import get_db
 from models import Student
 from schemas import StudentCreate, StudentUpdate, StudentOut
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/students", tags=["students"])
 
 
 @router.get("/", response_model=list[StudentOut])
-async def list_students(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Student).order_by(Student.name))
+async def list_students(
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Student).order_by(Student.name).offset(p["offset"]).limit(p["limit"])
+    )
     return result.scalars().all()
 
 

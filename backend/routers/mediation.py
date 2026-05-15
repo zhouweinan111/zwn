@@ -7,6 +7,7 @@ from schemas import MediationRequest, DisciplineRequest
 from services.ai_service import generate_mediation_guidance, generate_discipline_suggestion
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/mediation", tags=["mediation"])
 
@@ -113,12 +114,17 @@ async def get_discipline_suggestion(data: DisciplineRequest, db: AsyncSession = 
 
 
 @router.get("/discipline/history/{student_id}")
-async def get_discipline_history(student_id: int, db: AsyncSession = Depends(get_db)):
+async def get_discipline_history(
+    student_id: int,
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
     """Get discipline history for a student."""
     result = await db.execute(
         select(Event).where(
             Event.student_id == student_id,
             Event.event_nature == "纪律管理"
         ).order_by(Event.created_at.desc())
+        .offset(p["offset"]).limit(p["limit"])
     )
     return result.scalars().all()

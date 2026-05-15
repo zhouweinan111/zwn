@@ -5,15 +5,21 @@ from sqlalchemy.orm import joinedload
 from database import get_db
 from models import Parent, Student
 from schemas import ParentCreate, ParentUpdate, ParentOut, ParentWithStudentOut
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/parents", tags=["parents"])
 
 
 @router.get("/", response_model=list[ParentOut])
-async def list_parents(student_id: int = None, db: AsyncSession = Depends(get_db)):
+async def list_parents(
+    student_id: int = None,
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
     query = select(Parent)
     if student_id is not None:
         query = query.where(Parent.student_id == student_id)
+    query = query.offset(p["offset"]).limit(p["limit"])
     result = await db.execute(query)
     return result.scalars().all()
 
@@ -22,12 +28,14 @@ async def list_parents(student_id: int = None, db: AsyncSession = Depends(get_db
 async def list_parents_with_student(
     student_name: str = Query(default=None),
     availability: str = Query(default=None),
+    p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db),
 ):
     """List parents with student names, optional search/filter."""
     query = select(Parent).options(joinedload(Parent.student))
     if student_name:
         query = query.join(Parent.student).where(Student.name.ilike(f"%{student_name}%"))
+    query = query.offset(p["offset"]).limit(p["limit"])
     result = await db.execute(query)
     parents = result.unique().scalars().all()
     out = []

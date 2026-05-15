@@ -125,11 +125,33 @@ export const communicationApi = {
 
 // Import / Export
 export const importApi = {
-  downloadStudentTemplate: () => {
-    window.open(`${BASE}/import/students/template`, '_blank');
+  downloadStudentTemplate: async () => {
+    const token = getToken();
+    const res = await fetch(`${BASE}/import/students/template`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error('下载模板失败');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'student_import_template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
   },
-  downloadParentTemplate: () => {
-    window.open(`${BASE}/import/parents/template`, '_blank');
+  downloadParentTemplate: async () => {
+    const token = getToken();
+    const res = await fetch(`${BASE}/import/parents/template`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error('下载模板失败');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'parent_import_template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
   },
   uploadStudents: async (file: File): Promise<ImportResult> => {
     const formData = new FormData();

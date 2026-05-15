@@ -6,7 +6,7 @@ import type { Student, ImportResult } from '../types';
 export default function StudentList() {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showImport, setShowImport] = useState<'student' | 'parent' | null>(null);
+  const [showImport, setShowImport] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -32,14 +32,9 @@ export default function StudentList() {
     setUploading(true);
     setImportResult(null);
     try {
-      let result: ImportResult;
-      if (showImport === 'student') {
-        result = await importApi.uploadStudents(file);
-      } else {
-        result = await importApi.uploadParents(file);
-      }
+      const result = await importApi.uploadStudents(file);
       setImportResult(result);
-      if (showImport === 'student') fetchStudents();
+      fetchStudents();
     } catch (err: unknown) {
       alert((err as Error).message || String(err));
     } finally {
@@ -60,56 +55,46 @@ export default function StudentList() {
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold text-gray-800">学生档案</h2>
         <div className="flex gap-2">
-          <div className="relative group">
-            <button className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">
-              批量导入 ▾
-            </button>
-            <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg py-1 hidden group-hover:block z-10 min-w-44">
-              <button
-                onClick={() => { setShowImport('student'); setImportResult(null); }}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                📥 导入学生（Excel）
-              </button>
-              <button
-                onClick={() => { setShowImport('parent'); setImportResult(null); }}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                📥 导入家长（Excel）
-              </button>
-            </div>
-          </div>
+          <button
+            onClick={() => importApi.downloadStudentTemplate()}
+            className="px-4 py-2 border border-green-300 text-green-700 rounded-lg text-sm hover:bg-green-50 transition-colors"
+          >
+            📥 下载Excel模板
+          </button>
+          <button
+            onClick={() => { setShowImport(true); setImportResult(null); }}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+          >
+            📤 批量导入
+          </button>
           <Link
             to="/students/new"
-            className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+            className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
           >
             添加学生
           </Link>
         </div>
       </div>
 
-      {/* Import Modal */}
+      {/* Import Modal — single flow: student + parent in one Excel */}
       {showImport && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
             <h3 className="text-lg font-semibold text-gray-800 mb-4">
-              {showImport === 'student' ? '批量导入学生' : '批量导入家长'}
+              📤 批量导入学生与家长
             </h3>
 
             {/* Step 1: Download Template */}
             <div className="bg-gray-50 rounded-lg p-4 mb-4">
               <p className="text-sm text-gray-600 mb-2">第1步：下载Excel模板</p>
               <button
-                onClick={() => showImport === 'student'
-                  ? importApi.downloadStudentTemplate()
-                  : importApi.downloadParentTemplate()
-                }
+                onClick={() => importApi.downloadStudentTemplate()}
                 className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700"
               >
                 📥 下载模板
               </button>
               <p className="text-xs text-gray-400 mt-2">
-                下载后按模板格式填写，模板包含填写说明
+                模板包含学生信息和家长信息列，一个文件同时导入两者
               </p>
             </div>
 
@@ -148,7 +133,7 @@ export default function StudentList() {
             )}
 
             <button
-              onClick={() => { setShowImport(null); setImportResult(null); }}
+              onClick={() => { setShowImport(false); setImportResult(null); }}
               className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
             >
               关闭
@@ -170,7 +155,7 @@ export default function StudentList() {
               添加第一位学生
             </Link>
             <button
-              onClick={() => { setShowImport('student'); setImportResult(null); }}
+              onClick={() => { setShowImport(true); setImportResult(null); }}
               className="px-6 py-2 border border-indigo-300 text-indigo-600 rounded-lg text-sm font-medium hover:bg-indigo-50"
             >
               从Excel导入

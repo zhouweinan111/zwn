@@ -7,6 +7,7 @@ from schemas import CommunicationRequest, ActiveCommunicationRequest, KnowledgeE
 from services.ai_service import generate_communication_reply, generate_active_communication
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/communication", tags=["communication"])
 
@@ -167,22 +168,37 @@ async def toggle_comm_star(log_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/starred")
-async def get_starred_items(db: AsyncSession = Depends(get_db)):
+async def get_starred_items(
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+):
     items = []
     # Starred comments
-    comm_result = await db.execute(select(CommentHistory).where(CommentHistory.starred == True).order_by(CommentHistory.generated_at.desc()).limit(10))
+    comm_result = await db.execute(
+        select(CommentHistory).where(CommentHistory.starred == True)
+        .order_by(CommentHistory.generated_at.desc())
+        .offset(p["offset"]).limit(p["limit"])
+    )
     for c in comm_result.scalars().all():
         items.append({"type": "comment", "id": c.id, "student_id": c.student_id, "content": c.content[:120], "style": c.style, "date": c.generated_at.isoformat() if c.generated_at else ""})
     # Starred communications
-    clog_result = await db.execute(select(CommunicationLog).where(CommunicationLog.starred == True).order_by(CommunicationLog.created_at.desc()).limit(10))
+    clog_result = await db.execute(
+        select(CommunicationLog).where(CommunicationLog.starred == True)
+        .order_by(CommunicationLog.created_at.desc())
+        .offset(p["offset"]).limit(p["limit"])
+    )
     for cl in clog_result.scalars().all():
         items.append({"type": "communication", "id": cl.id, "student_id": cl.student_id, "content": cl.incoming_message[:120], "date": cl.created_at.isoformat() if cl.created_at else ""})
     # Starred activities
-    act_result = await db.execute(select(ActivityPlan).where(ActivityPlan.starred == True).order_by(ActivityPlan.generated_at.desc()).limit(10))
+    act_result = await db.execute(
+        select(ActivityPlan).where(ActivityPlan.starred == True)
+        .order_by(ActivityPlan.generated_at.desc())
+        .offset(p["offset"]).limit(p["limit"])
+    )
     for a in act_result.scalars().all():
         items.append({"type": "activity", "id": a.id, "content": a.topic, "plan_preview": a.plan[:120], "date": a.generated_at.isoformat() if a.generated_at else ""})
     items.sort(key=lambda x: x["date"], reverse=True)
-    return items[:20]
+    return items[:p["limit"]]
 
 
 @router.get("/history")
@@ -190,6 +206,7 @@ async def get_communication_history(
     student_id: int = None,
     parent_id: int = None,
     semester_id: int = None,
+    p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db)
 ):
     query = select(CommunicationLog).order_by(CommunicationLog.created_at.desc())
@@ -199,5 +216,6 @@ async def get_communication_history(
         query = query.where(CommunicationLog.parent_id == parent_id)
     if semester_id is not None:
         query = query.where(CommunicationLog.semester_id == semester_id)
-    result = await db.execute(query.limit(50))
+    query = query.offset(p["offset"]).limit(p["limit"])
+    result = await db.execute(query)
     return result.scalars().all()

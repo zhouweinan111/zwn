@@ -5,6 +5,7 @@ from database import get_db
 from models import Event
 from schemas import EventCreate, EventOut
 from routers.semesters import get_active_semester_id
+from dependencies import pagination
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -15,7 +16,7 @@ async def list_events(
     event_type: str = None,
     event_nature: str = None,
     semester_id: int = None,
-    limit: int = Query(default=50, le=200),
+    p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db)
 ):
     query = select(Event).order_by(Event.created_at.desc())
@@ -30,7 +31,7 @@ async def list_events(
         query = query.where(Event.event_nature == event_nature)
     if semester_id is not None:
         query = query.where(Event.semester_id == semester_id)
-    query = query.limit(limit)
+    query = query.offset(p["offset"]).limit(p["limit"])
     result = await db.execute(query)
     return result.scalars().all()
 
