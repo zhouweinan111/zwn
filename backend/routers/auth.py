@@ -1,5 +1,6 @@
 """Auth routes: register, login, refresh token."""
 
+import uuid
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -82,7 +83,7 @@ async def refresh(req: RefreshRequest, db: AsyncSession = Depends(get_db)):
         if not user_id:
             raise HTTPException(status_code=401, detail="无效的令牌")
 
-        result = await db.execute(select(User).where(User.id == user_id))
+        result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
         user = result.scalars().first()
         if not user or not user.is_active:
             raise HTTPException(status_code=401, detail="用户不存在或已禁用")
