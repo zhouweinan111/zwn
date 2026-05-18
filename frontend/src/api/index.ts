@@ -314,19 +314,13 @@ export const archiveApi = {
 
 // ── Auth ──
 export const authApi = {
-  sendCode: (phone: string) =>
-    request<{ ok: boolean }>('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
-  register: (phone: string, code: string, password: string) =>
+  register: (phone: string, password: string) =>
     request<{ access_token: string; refresh_token: string; user: UserInfo }>(
-      '/auth/register', { method: 'POST', body: JSON.stringify({ phone, code, password }) }
+      '/auth/register', { method: 'POST', body: JSON.stringify({ phone, password }) }
     ),
-  loginSms: (phone: string, code: string) =>
+  login: (phone: string, password: string) =>
     request<{ access_token: string; refresh_token: string; user: UserInfo }>(
-      '/auth/login/sms', { method: 'POST', body: JSON.stringify({ phone, code }) }
-    ),
-  loginPassword: (phone: string, password: string) =>
-    request<{ access_token: string; refresh_token: string; user: UserInfo }>(
-      '/auth/login/password', { method: 'POST', body: JSON.stringify({ phone, password }) }
+      '/auth/login', { method: 'POST', body: JSON.stringify({ phone, password }) }
     ),
 };
 

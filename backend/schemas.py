@@ -269,20 +269,12 @@ class KnowledgeEntryOut(BaseModel):
 
 # ── Auth schemas ──
 
-class SendCodeRequest(BaseModel):
-    phone: str = Field(..., min_length=11, max_length=11, pattern=r"^1[3-9]\d{9}$")
-
-class SmsLoginRequest(BaseModel):
-    phone: str = Field(..., min_length=11, max_length=11)
-    code: str = Field(..., min_length=6, max_length=6)
-
-class PasswordLoginRequest(BaseModel):
+class LoginRequest(BaseModel):
     phone: str = Field(..., min_length=11, max_length=11)
     password: str = Field(..., min_length=6, max_length=128)
 
 class RegisterRequest(BaseModel):
     phone: str = Field(..., min_length=11, max_length=11)
-    code: str = Field(..., min_length=6, max_length=6)
     password: str = Field(..., min_length=6, max_length=128)
 
 class TokenResponse(BaseModel):
