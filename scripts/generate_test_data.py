@@ -7,7 +7,18 @@ import random
 import json
 
 BASE = "http://localhost:8000/api"
-TOKEN = "class-ai-dev-token-2026"
+
+# Login and get JWT token
+def get_token():
+    resp = requests.post(f"{BASE}/auth/login", json={
+        "phone": "13800000000",
+        "password": "admin123",
+    })
+    if resp.status_code != 200:
+        raise RuntimeError(f"Login failed: {resp.text}")
+    return resp.json()["access_token"]
+
+TOKEN = get_token()
 HEADERS = {
     "Content-Type": "application/json",
     "Authorization": f"Bearer {TOKEN}",
@@ -164,10 +175,11 @@ FAMILY_NAMES = [
 ]
 
 EDUCATION_STYLES = [
-    "民主型","民主型","民主型","民主型",  # most common
-    "权威型","权威型","权威型",
-    "放任型","放任型",
-    "忽视型",  # rare
+    "协同型","协同型","协同型","协同型",  # most common
+    "焦虑型","焦虑型","焦虑型",
+    "放手型","放手型",
+    "严格型",  # rare
+    "质疑型",  # rare
 ]
 
 PARENT_COMM = [
