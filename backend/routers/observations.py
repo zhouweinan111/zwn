@@ -1,30 +1,38 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from database import get_db
-from models import Event
+from models import Event, User
 from schemas import ObservationRequest
 from services.ai_service import analyze_observation_patterns
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
+from dependencies import get_current_user
 
 router = APIRouter(prefix="/api/observations", tags=["observations"])
 
 
 @router.post("/analyze")
-async def analyze_student_observations(data: ObservationRequest, db: AsyncSession = Depends(get_db)):
+async def analyze_student_observations(
+    data: ObservationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Analyze behavior patterns for a student based on concern-tagged events."""
 
-    profile = await get_student_full_profile(db, data.student_id)
+    profile = await get_student_full_profile(db, data.student_id, current_user.id)
     if not profile:
         raise HTTPException(status_code=404, detail="学生不存在")
 
-    semester_id = await get_active_semester_id(db)
+    semester_id = await get_active_semester_id(db, current_user.id)
 
     # Get concern-tagged events
     concern_query = select(Event).where(
-        Event.student_id == data.student_id,
-        Event.event_nature.in_(["需关注"])
+        and_(
+            Event.student_id == data.student_id,
+            Event.event_nature.in_(["需关注"]),
+            Event.user_id == current_user.id,
+        )
     ).where(Event.semester_id == semester_id).order_by(Event.created_at.desc()).limit(20)
     concern_result = await db.execute(concern_query)
     concern_events = [
@@ -38,7 +46,10 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 
     # Get all events for this student
     all_query = select(Event).where(
-        Event.student_id == data.student_id
+        and_(
+            Event.student_id == data.student_id,
+            Event.user_id == current_user.id,
+        )
     ).where(Event.semester_id == semester_id).order_by(Event.created_at.desc()).limit(30)
     all_result = await db.execute(all_query)
     all_events = [
@@ -52,13 +63,14 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 
     # If teacher is recording a new observation, save it as an event
     if data.observation_type and data.description:
-        semester_id = await get_active_semester_id(db)
+        semester_id = await get_active_semester_id(db, current_user.id)
         event = Event(
             student_id=data.student_id,
             event_type="个体",
             event_nature="需关注",
             description=f"[{data.observation_type}] {data.description}",
             semester_id=semester_id,
+            user_id=current_user.id,
         )
         db.add(event)
         await db.commit()
@@ -90,19 +102,25 @@ async def analyze_student_observations(data: ObservationRequest, db: AsyncSessio
 async def get_class_observation_overview(
     threshold: int = Query(default=2, ge=1, le=20),
     semester_id: int = None,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Get a class-wide overview of students with concern events exceeding threshold."""
 
     from models import Student
-    students_result = await db.execute(select(Student))
+    students_result = await db.execute(
+        select(Student).where(Student.user_id == current_user.id)
+    )
     students = students_result.scalars().all()
 
     overview = []
     for student in students:
         query = select(Event).where(
-            Event.student_id == student.id,
-            Event.event_nature == "需关注"
+            and_(
+                Event.student_id == student.id,
+                Event.event_nature == "需关注",
+                Event.user_id == current_user.id,
+            )
         )
         if semester_id is not None:
             query = query.where(Event.semester_id == semester_id)

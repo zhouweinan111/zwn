@@ -2,10 +2,9 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { studentsApi, parentsApi, importApi } from '../api';
 import type { Parent } from '../types';
-import { CHARACTER_TAGS, INTEREST_OPTIONS, EDUCATION_STYLES } from '../types';
+import { CHARACTER_TAGS, INTEREST_OPTIONS, SOCIAL_TAGS, EDUCATION_STYLES } from '../types';
 
 const AVAILABILITY_OPTIONS = ['工作日有空', '周末有空', '线上', '线下', '可担任家长志愿者'];
-const SOCIAL_TAG_OPTIONS = ['朋友多', '偏独处', '容易冲突', '受欢迎', '被边缘化倾向'];
 
 interface ParentDraft {
   id?: number;
@@ -341,7 +340,7 @@ export default function StudentForm() {
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
           <h3 className="font-semibold text-gray-800 mb-3">社交特点（多选）</h3>
           <div className="flex flex-wrap gap-2 mb-3">
-            {SOCIAL_TAG_OPTIONS.map((tag) => (
+            {SOCIAL_TAGS.map((tag) => (
               <button
                 key={tag}
                 type="button"

@@ -1,24 +1,30 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from database import get_db
-from models import CommunicationLog, Parent, Student, CommentHistory, ActivityPlan, KnowledgeEntry
+from models import CommunicationLog, Parent, Student, CommentHistory, ActivityPlan, KnowledgeEntry, User
 from schemas import CommunicationRequest, ActiveCommunicationRequest, KnowledgeEntryCreate, KnowledgeEntryUpdate, KnowledgeEntryOut
 from services.ai_service import generate_communication_reply, generate_active_communication
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
-from dependencies import pagination
+from dependencies import pagination, get_current_user
 
 router = APIRouter(prefix="/api/communication", tags=["communication"])
 
 
 @router.post("/reply")
-async def generate_reply(data: CommunicationRequest, db: AsyncSession = Depends(get_db)):
+async def generate_reply(
+    data: CommunicationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     parent_profile = None
     student_events = None
 
     if data.parent_id:
-        parent_result = await db.execute(select(Parent).where(Parent.id == data.parent_id))
+        parent_result = await db.execute(
+            select(Parent).where(and_(Parent.id == data.parent_id, Parent.user_id == current_user.id))
+        )
         parent = parent_result.scalar_one_or_none()
         if parent:
             parent_profile = {
@@ -29,7 +35,7 @@ async def generate_reply(data: CommunicationRequest, db: AsyncSession = Depends(
             }
 
     if data.student_id:
-        profile = await get_student_full_profile(db, data.student_id)
+        profile = await get_student_full_profile(db, data.student_id, current_user.id)
         student_events = profile.get("events", []) if profile else None
 
     strategies = await generate_communication_reply(
@@ -39,13 +45,14 @@ async def generate_reply(data: CommunicationRequest, db: AsyncSession = Depends(
         context_notes=data.context_notes,
     )
 
-    semester_id = await get_active_semester_id(db)
+    semester_id = await get_active_semester_id(db, current_user.id)
     log = CommunicationLog(
         parent_id=data.parent_id,
         student_id=data.student_id,
         incoming_message=data.incoming_message,
         reply_strategies=strategies,
         semester_id=semester_id,
+        user_id=current_user.id,
     )
     db.add(log)
     await db.commit()
@@ -54,8 +61,12 @@ async def generate_reply(data: CommunicationRequest, db: AsyncSession = Depends(
 
 
 @router.post("/active")
-async def generate_active(data: ActiveCommunicationRequest, db: AsyncSession = Depends(get_db)):
-    profile = await get_student_full_profile(db, data.student_id)
+async def generate_active(
+    data: ActiveCommunicationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    profile = await get_student_full_profile(db, data.student_id, current_user.id)
     if not profile:
         raise HTTPException(status_code=404, detail="学生不存在")
 
@@ -68,13 +79,14 @@ async def generate_active(data: ActiveCommunicationRequest, db: AsyncSession = D
         student_events=student_events,
     )
 
-    semester_id = await get_active_semester_id(db)
+    semester_id = await get_active_semester_id(db, current_user.id)
     log = CommunicationLog(
         student_id=data.student_id,
         parent_id=data.parent_id,
         incoming_message=f"[主动沟通-{data.message_type}] {data.topic}",
         reply_strategies=[{"strategy": data.message_type, "reply": result}],
         semester_id=semester_id,
+        user_id=current_user.id,
     )
     db.add(log)
     await db.commit()
@@ -95,20 +107,32 @@ _DEFAULT_KNOWLEDGE = [
 ]
 
 
-async def _seed_knowledge(db: AsyncSession):
+async def _seed_knowledge(db: AsyncSession, user_id):
     """Seed default knowledge entries if table is empty."""
-    result = await db.execute(select(KnowledgeEntry).limit(1))
+    result = await db.execute(
+        select(KnowledgeEntry).where(KnowledgeEntry.user_id == user_id).limit(1)
+    )
     if result.scalar_one_or_none() is None:
         for cat, key, f1, f2, order in _DEFAULT_KNOWLEDGE:
-            db.add(KnowledgeEntry(category=cat, entry_key=key, field_1=f1, field_2=f2, sort_order=order))
+            db.add(KnowledgeEntry(
+                category=cat, entry_key=key, field_1=f1, field_2=f2,
+                sort_order=order, user_id=user_id,
+            ))
         await db.commit()
 
 
 @router.get("/knowledge-base")
-async def get_knowledge_base(db: AsyncSession = Depends(get_db)):
+async def get_knowledge_base(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Communication strategy knowledge base (editable)."""
-    await _seed_knowledge(db)
-    result = await db.execute(select(KnowledgeEntry).order_by(KnowledgeEntry.sort_order))
+    await _seed_knowledge(db, current_user.id)
+    result = await db.execute(
+        select(KnowledgeEntry)
+        .where(KnowledgeEntry.user_id == current_user.id)
+        .order_by(KnowledgeEntry.sort_order)
+    )
     entries = result.scalars().all()
     parent_types = {}
     scenarios = []
@@ -124,8 +148,12 @@ async def get_knowledge_base(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/knowledge-base", response_model=KnowledgeEntryOut, status_code=201)
-async def create_knowledge_entry(data: KnowledgeEntryCreate, db: AsyncSession = Depends(get_db)):
-    entry = KnowledgeEntry(**data.model_dump())
+async def create_knowledge_entry(
+    data: KnowledgeEntryCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    entry = KnowledgeEntry(**data.model_dump(), user_id=current_user.id)
     db.add(entry)
     await db.commit()
     await db.refresh(entry)
@@ -133,8 +161,15 @@ async def create_knowledge_entry(data: KnowledgeEntryCreate, db: AsyncSession = 
 
 
 @router.put("/knowledge-base/{entry_id}", response_model=KnowledgeEntryOut)
-async def update_knowledge_entry(entry_id: int, data: KnowledgeEntryUpdate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(KnowledgeEntry).where(KnowledgeEntry.id == entry_id))
+async def update_knowledge_entry(
+    entry_id: int,
+    data: KnowledgeEntryUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(KnowledgeEntry).where(and_(KnowledgeEntry.id == entry_id, KnowledgeEntry.user_id == current_user.id))
+    )
     entry = result.scalar_one_or_none()
     if not entry:
         raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -146,8 +181,14 @@ async def update_knowledge_entry(entry_id: int, data: KnowledgeEntryUpdate, db: 
 
 
 @router.delete("/knowledge-base/{entry_id}", status_code=204)
-async def delete_knowledge_entry(entry_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(KnowledgeEntry).where(KnowledgeEntry.id == entry_id))
+async def delete_knowledge_entry(
+    entry_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(KnowledgeEntry).where(and_(KnowledgeEntry.id == entry_id, KnowledgeEntry.user_id == current_user.id))
+    )
     entry = result.scalar_one_or_none()
     if not entry:
         raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -157,8 +198,14 @@ async def delete_knowledge_entry(entry_id: int, db: AsyncSession = Depends(get_d
 
 # Star toggle + starred feed
 @router.patch("/history/{log_id}/star")
-async def toggle_comm_star(log_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(CommunicationLog).where(CommunicationLog.id == log_id))
+async def toggle_comm_star(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CommunicationLog).where(and_(CommunicationLog.id == log_id, CommunicationLog.user_id == current_user.id))
+    )
     log = result.scalar_one_or_none()
     if not log:
         raise HTTPException(status_code=404, detail="记录不存在")
@@ -171,11 +218,13 @@ async def toggle_comm_star(log_id: int, db: AsyncSession = Depends(get_db)):
 async def get_starred_items(
     p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     items = []
     # Starred comments
     comm_result = await db.execute(
-        select(CommentHistory).where(CommentHistory.starred == True)
+        select(CommentHistory)
+        .where(and_(CommentHistory.starred == True, CommentHistory.user_id == current_user.id))
         .order_by(CommentHistory.generated_at.desc())
         .offset(p["offset"]).limit(p["limit"])
     )
@@ -183,7 +232,8 @@ async def get_starred_items(
         items.append({"type": "comment", "id": c.id, "student_id": c.student_id, "content": c.content[:120], "style": c.style, "date": c.generated_at.isoformat() if c.generated_at else ""})
     # Starred communications
     clog_result = await db.execute(
-        select(CommunicationLog).where(CommunicationLog.starred == True)
+        select(CommunicationLog)
+        .where(and_(CommunicationLog.starred == True, CommunicationLog.user_id == current_user.id))
         .order_by(CommunicationLog.created_at.desc())
         .offset(p["offset"]).limit(p["limit"])
     )
@@ -191,7 +241,8 @@ async def get_starred_items(
         items.append({"type": "communication", "id": cl.id, "student_id": cl.student_id, "content": cl.incoming_message[:120], "date": cl.created_at.isoformat() if cl.created_at else ""})
     # Starred activities
     act_result = await db.execute(
-        select(ActivityPlan).where(ActivityPlan.starred == True)
+        select(ActivityPlan)
+        .where(and_(ActivityPlan.starred == True, ActivityPlan.user_id == current_user.id))
         .order_by(ActivityPlan.generated_at.desc())
         .offset(p["offset"]).limit(p["limit"])
     )
@@ -207,9 +258,10 @@ async def get_communication_history(
     parent_id: int = None,
     semester_id: int = None,
     p: dict = Depends(pagination),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    query = select(CommunicationLog).order_by(CommunicationLog.created_at.desc())
+    query = select(CommunicationLog).where(CommunicationLog.user_id == current_user.id).order_by(CommunicationLog.created_at.desc())
     if student_id:
         query = query.where(CommunicationLog.student_id == student_id)
     if parent_id:

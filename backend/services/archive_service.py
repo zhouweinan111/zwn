@@ -2,25 +2,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from models import Student, Parent, Event, CommunicationLog
+from uuid import UUID
 
 
-async def get_student_full_profile(db: AsyncSession, student_id: int) -> dict:
+async def get_student_full_profile(db: AsyncSession, student_id: int, user_id: UUID = None) -> dict:
     """Get complete student profile including parents and events."""
-    result = await db.execute(
-        select(Student).options(
-            selectinload(Student.parents)
-        ).where(Student.id == student_id)
-    )
+    query = select(Student).options(
+        selectinload(Student.parents)
+    ).where(Student.id == student_id)
+    if user_id is not None:
+        query = query.where(Student.user_id == user_id)
+    result = await db.execute(query)
     student = result.scalar_one_or_none()
     if not student:
         return {}
 
-    events_result = await db.execute(
-        select(Event).where(
-            (Event.student_id == student_id) |
-            Event.related_student_ids.contains([student_id])
-        ).order_by(Event.created_at.desc()).limit(50)
+    events_query = select(Event).where(
+        (Event.student_id == student_id) |
+        Event.related_student_ids.contains([student_id])
     )
+    if user_id is not None:
+        events_query = events_query.where(Event.user_id == user_id)
+    events_query = events_query.order_by(Event.created_at.desc()).limit(50)
+    events_result = await db.execute(events_query)
     events = events_result.scalars().all()
 
     return {
@@ -59,30 +63,36 @@ async def get_student_full_profile(db: AsyncSession, student_id: int) -> dict:
     }
 
 
-async def get_student_timeline(db: AsyncSession, student_id: int) -> list[dict]:
+async def get_student_timeline(db: AsyncSession, student_id: int, user_id: UUID = None) -> list[dict]:
     """Get aggregated timeline for a student."""
-    events_result = await db.execute(
-        select(Event).where(
-            (Event.student_id == student_id) |
-            Event.related_student_ids.contains([student_id])
-        ).order_by(Event.created_at.desc())
+    events_query = select(Event).where(
+        (Event.student_id == student_id) |
+        Event.related_student_ids.contains([student_id])
     )
+    if user_id is not None:
+        events_query = events_query.where(Event.user_id == user_id)
+    events_query = events_query.order_by(Event.created_at.desc())
+    events_result = await db.execute(events_query)
     events = events_result.scalars().all()
 
     from models import CommentHistory
-    comments_result = await db.execute(
-        select(CommentHistory).where(
-            CommentHistory.student_id == student_id
-        ).order_by(CommentHistory.generated_at.desc())
+    comments_query = select(CommentHistory).where(
+        CommentHistory.student_id == student_id
     )
+    if user_id is not None:
+        comments_query = comments_query.where(CommentHistory.user_id == user_id)
+    comments_query = comments_query.order_by(CommentHistory.generated_at.desc())
+    comments_result = await db.execute(comments_query)
     comments = comments_result.scalars().all()
 
     # Also fetch communication logs for this student
-    comms_result = await db.execute(
-        select(CommunicationLog).where(
-            CommunicationLog.student_id == student_id
-        ).order_by(CommunicationLog.created_at.desc())
+    comms_query = select(CommunicationLog).where(
+        CommunicationLog.student_id == student_id
     )
+    if user_id is not None:
+        comms_query = comms_query.where(CommunicationLog.user_id == user_id)
+    comms_query = comms_query.order_by(CommunicationLog.created_at.desc())
+    comms_result = await db.execute(comms_query)
     comms = comms_result.scalars().all()
 
     timeline = []
@@ -113,11 +123,13 @@ async def get_student_timeline(db: AsyncSession, student_id: int) -> list[dict]:
     return timeline
 
 
-async def get_class_timeline(db: AsyncSession) -> list[dict]:
+async def get_class_timeline(db: AsyncSession, user_id: UUID = None) -> list[dict]:
     """Get class-level event timeline."""
-    result = await db.execute(
-        select(Event).where(Event.event_type == "班级").order_by(Event.created_at.desc()).limit(100)
-    )
+    query = select(Event).where(Event.event_type == "班级")
+    if user_id is not None:
+        query = query.where(Event.user_id == user_id)
+    query = query.order_by(Event.created_at.desc()).limit(100)
+    result = await db.execute(query)
     events = result.scalars().all()
 
     return [

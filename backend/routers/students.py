@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from database import get_db
-from models import Student
+from models import Student, User
 from schemas import StudentCreate, StudentUpdate, StudentOut
-from dependencies import pagination
+from dependencies import pagination, get_current_user
 
 router = APIRouter(prefix="/api/students", tags=["students"])
 
@@ -13,16 +13,25 @@ router = APIRouter(prefix="/api/students", tags=["students"])
 async def list_students(
     p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(Student).order_by(Student.name).offset(p["offset"]).limit(p["limit"])
+        select(Student)
+        .where(Student.user_id == current_user.id)
+        .order_by(Student.name).offset(p["offset"]).limit(p["limit"])
     )
     return result.scalars().all()
 
 
 @router.get("/{student_id}", response_model=StudentOut)
-async def get_student(student_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Student).where(Student.id == student_id))
+async def get_student(
+    student_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Student).where(and_(Student.id == student_id, Student.user_id == current_user.id))
+    )
     student = result.scalar_one_or_none()
     if not student:
         raise HTTPException(status_code=404, detail="学生不存在")
@@ -30,11 +39,17 @@ async def get_student(student_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/", response_model=StudentOut, status_code=201)
-async def create_student(data: StudentCreate, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(Student).where(Student.name == data.name))
+async def create_student(
+    data: StudentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    existing = await db.execute(
+        select(Student).where(and_(Student.name == data.name, Student.user_id == current_user.id))
+    )
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="该拼音缩写已存在")
-    student = Student(**data.model_dump())
+    student = Student(**data.model_dump(), user_id=current_user.id)
     db.add(student)
     await db.commit()
     await db.refresh(student)
@@ -42,8 +57,15 @@ async def create_student(data: StudentCreate, db: AsyncSession = Depends(get_db)
 
 
 @router.put("/{student_id}", response_model=StudentOut)
-async def update_student(student_id: int, data: StudentUpdate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Student).where(Student.id == student_id))
+async def update_student(
+    student_id: int,
+    data: StudentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Student).where(and_(Student.id == student_id, Student.user_id == current_user.id))
+    )
     student = result.scalar_one_or_none()
     if not student:
         raise HTTPException(status_code=404, detail="学生不存在")
@@ -55,8 +77,14 @@ async def update_student(student_id: int, data: StudentUpdate, db: AsyncSession 
 
 
 @router.delete("/{student_id}", status_code=204)
-async def delete_student(student_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Student).where(Student.id == student_id))
+async def delete_student(
+    student_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Student).where(and_(Student.id == student_id, Student.user_id == current_user.id))
+    )
     student = result.scalar_one_or_none()
     if not student:
         raise HTTPException(status_code=404, detail="学生不存在")

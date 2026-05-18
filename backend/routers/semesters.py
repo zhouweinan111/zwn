@@ -2,14 +2,14 @@ import io
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select, update, and_
 from database import get_db
-from models import Semester, Student
+from models import Semester, Student, User
 from pydantic import BaseModel
 from datetime import date
 from typing import Optional
 from services.ai_service import generate_semester_report
-from dependencies import pagination
+from dependencies import pagination, get_current_user
 
 
 class SemesterCreate(BaseModel):
@@ -27,9 +27,12 @@ class SemesterUpdate(BaseModel):
 router = APIRouter(prefix="/api/semesters", tags=["semesters"])
 
 
-async def get_active_semester_id(db: AsyncSession) -> int | None:
+async def get_active_semester_id(db: AsyncSession, user_id=None) -> int | None:
     """Get the ID of the currently active semester, or None."""
-    result = await db.execute(select(Semester).where(Semester.is_active == True))
+    query = select(Semester).where(Semester.is_active == True)
+    if user_id is not None:
+        query = query.where(Semester.user_id == user_id)
+    result = await db.execute(query)
     semester = result.scalar_one_or_none()
     return semester.id if semester else None
 
@@ -38,16 +41,24 @@ async def get_active_semester_id(db: AsyncSession) -> int | None:
 async def list_semesters(
     p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(Semester).order_by(Semester.start_date.desc()).offset(p["offset"]).limit(p["limit"])
+        select(Semester)
+        .where(Semester.user_id == current_user.id)
+        .order_by(Semester.start_date.desc()).offset(p["offset"]).limit(p["limit"])
     )
     return result.scalars().all()
 
 
 @router.get("/current")
-async def get_current_semester(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Semester).where(Semester.is_active == True))
+async def get_current_semester(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Semester).where(and_(Semester.is_active == True, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="未设置当前学期")
@@ -55,12 +66,17 @@ async def get_current_semester(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/", status_code=201)
-async def create_semester(data: SemesterCreate, db: AsyncSession = Depends(get_db)):
+async def create_semester(
+    data: SemesterCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     semester = Semester(
         name=data.name,
         start_date=data.start_date,
         end_date=data.end_date,
         is_active=False,
+        user_id=current_user.id,
     )
     db.add(semester)
     await db.commit()
@@ -69,8 +85,15 @@ async def create_semester(data: SemesterCreate, db: AsyncSession = Depends(get_d
 
 
 @router.put("/{semester_id}")
-async def update_semester(semester_id: int, data: SemesterUpdate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+async def update_semester(
+    semester_id: int,
+    data: SemesterUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Semester).where(and_(Semester.id == semester_id, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
@@ -82,11 +105,19 @@ async def update_semester(semester_id: int, data: SemesterUpdate, db: AsyncSessi
 
 
 @router.post("/{semester_id}/activate")
-async def activate_semester(semester_id: int, db: AsyncSession = Depends(get_db)):
-    # Deactivate all semesters
-    await db.execute(update(Semester).values(is_active=False))
+async def activate_semester(
+    semester_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # Deactivate all semesters for this user
+    await db.execute(
+        update(Semester).where(Semester.user_id == current_user.id).values(is_active=False)
+    )
     # Activate the selected one
-    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+    result = await db.execute(
+        select(Semester).where(and_(Semester.id == semester_id, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
@@ -97,8 +128,14 @@ async def activate_semester(semester_id: int, db: AsyncSession = Depends(get_db)
 
 
 @router.delete("/{semester_id}", status_code=204)
-async def delete_semester(semester_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+async def delete_semester(
+    semester_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Semester).where(and_(Semester.id == semester_id, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
@@ -110,10 +147,13 @@ async def delete_semester(semester_id: int, db: AsyncSession = Depends(get_db)):
 async def get_semester_report(
     semester_id: int,
     ai: bool = Query(default=False, description="Generate AI analysis"),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Generate a semester-end report with full timeline, statistics, and optional AI analysis."""
-    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+    result = await db.execute(
+        select(Semester).where(and_(Semester.id == semester_id, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
@@ -121,30 +161,42 @@ async def get_semester_report(
     from models import Event, CommentHistory, CommunicationLog, Student, ActivityPlan, ClassInfo
 
     events_result = await db.execute(
-        select(Event).where(Event.semester_id == semester_id).order_by(Event.created_at.asc())
+        select(Event)
+        .where(and_(Event.semester_id == semester_id, Event.user_id == current_user.id))
+        .order_by(Event.created_at.asc())
     )
     events = events_result.scalars().all()
 
     comments_result = await db.execute(
-        select(CommentHistory).where(CommentHistory.semester_id == semester_id).order_by(CommentHistory.generated_at.asc())
+        select(CommentHistory)
+        .where(and_(CommentHistory.semester_id == semester_id, CommentHistory.user_id == current_user.id))
+        .order_by(CommentHistory.generated_at.asc())
     )
     comments = comments_result.scalars().all()
 
     comms_result = await db.execute(
-        select(CommunicationLog).where(CommunicationLog.semester_id == semester_id).order_by(CommunicationLog.created_at.asc())
+        select(CommunicationLog)
+        .where(and_(CommunicationLog.semester_id == semester_id, CommunicationLog.user_id == current_user.id))
+        .order_by(CommunicationLog.created_at.asc())
     )
     comms = comms_result.scalars().all()
 
     activities_result = await db.execute(
-        select(ActivityPlan).where(ActivityPlan.semester_id == semester_id).order_by(ActivityPlan.generated_at.asc())
+        select(ActivityPlan)
+        .where(and_(ActivityPlan.semester_id == semester_id, ActivityPlan.user_id == current_user.id))
+        .order_by(ActivityPlan.generated_at.asc())
     )
     activities = activities_result.scalars().all()
 
-    students_result = await db.execute(select(Student))
+    students_result = await db.execute(
+        select(Student).where(Student.user_id == current_user.id)
+    )
     students = students_result.scalars().all()
 
     # Class info
-    ci_result = await db.execute(select(ClassInfo).limit(1))
+    ci_result = await db.execute(
+        select(ClassInfo).where(ClassInfo.user_id == current_user.id).limit(1)
+    )
     ci = ci_result.scalar_one_or_none()
     class_info = None
     if ci:
@@ -236,21 +288,35 @@ async def get_semester_report(
 
 
 @router.get("/{semester_id}/export-word")
-async def export_semester_report_word(semester_id: int, db: AsyncSession = Depends(get_db)):
+async def export_semester_report_word(
+    semester_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Export semester report as Word document."""
     # Get report data
-    result = await db.execute(select(Semester).where(Semester.id == semester_id))
+    result = await db.execute(
+        select(Semester).where(and_(Semester.id == semester_id, Semester.user_id == current_user.id))
+    )
     semester = result.scalar_one_or_none()
     if not semester:
         raise HTTPException(status_code=404, detail="学期不存在")
 
     from models import Event, CommentHistory, CommunicationLog, ActivityPlan, Student, ClassInfo
 
-    events_result = await db.execute(select(Event).where(Event.semester_id == semester_id).order_by(Event.created_at.asc()))
+    events_result = await db.execute(
+        select(Event)
+        .where(and_(Event.semester_id == semester_id, Event.user_id == current_user.id))
+        .order_by(Event.created_at.asc())
+    )
     events = events_result.scalars().all()
-    students_result = await db.execute(select(Student))
+    students_result = await db.execute(
+        select(Student).where(Student.user_id == current_user.id)
+    )
     students = students_result.scalars().all()
-    ci_result = await db.execute(select(ClassInfo).limit(1))
+    ci_result = await db.execute(
+        select(ClassInfo).where(ClassInfo.user_id == current_user.id).limit(1)
+    )
     ci = ci_result.scalar_one_or_none()
 
     event_nature_counts = {}

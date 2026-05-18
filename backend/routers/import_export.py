@@ -2,9 +2,10 @@ import io
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from database import get_db, async_session
-from models import Student, Parent
+from models import Student, Parent, User
+from dependencies import get_current_user
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -23,9 +24,35 @@ OPTION_FILL = PatternFill(start_color='E8F0FE', end_color='E8F0FE', fill_type='s
 
 # Preset options matching frontend
 GENDER_OPTIONS = ['男', '女']
-CHARACTER_TAGS = ['内向安静', '外向活泼', '敏感细腻', '好动多语', '责任感强', '善于合作', '争强好胜', '自信心强', '自信心弱', '情绪稳定', '情绪易波动']
-INTEREST_OPTIONS = ['阅读', '绘画', '运动', '音乐', '科学', '手工', '表演', '写作']
-SOCIAL_TAG_OPTIONS = ['朋友多', '偏独处', '容易冲突', '受欢迎', '被边缘化倾向']
+CHARACTER_TAGS = [
+    '活泼开朗', '热情大方', '阳光自信', '幽默风趣', '乐观积极',
+    '外向活泼', '精力充沛', '善于表达',
+    '内向安静', '文静乖巧', '温和谦让', '沉稳内敛', '细腻敏感',
+    '稳重可靠', '斯文有礼',
+    '争强好胜', '目标明确', '不服输', '追求完美', '敢于挑战',
+    '责任感强', '有领导力',
+    '想象力丰富', '好奇心强', '爱思考', '善于观察', '点子多',
+    '乐于助人', '善解人意', '善于合作', '人缘好', '讲义气', '会照顾人',
+    '特立独行', '敏感细腻', '情绪易波动', '慢热型', '有点倔强',
+    '情绪稳定', '好动多语', '话少但靠谱', '爱较真', '喜欢独处',
+    '自信心强', '自信心弱', '竞争意识强', '喜欢动手',
+]
+INTEREST_OPTIONS = [
+    '篮球', '足球', '乒乓球', '羽毛球', '跆拳道', '游泳', '跑步', '跳绳', '轮滑', '武术',
+    '绘画', '钢琴', '小提琴', '古筝', '书法', '舞蹈', '合唱', '陶艺', '手工', '摄影',
+    '数学思维', '编程', '机器人', '天文', '阅读', '写作', '英语', '科学实验', '围棋', '象棋',
+    '动漫', '乐高', '魔方', '桌游', '模型制作', '登山', '露营', '放风筝', '配音', '电子竞技',
+    '滑板', '钓鱼', '种植', '观察昆虫',
+]
+SOCIAL_TAG_OPTIONS = [
+    '朋友多', '偏独处', '容易冲突', '受欢迎', '被边缘化倾向',
+    '人缘好', '讲义气', '会照顾人', '热心肠', '调解小能手',
+    '小太阳', '开心果', '孩子王', '暖心宝', '知心姐姐',
+    '安静美少年', '低调实力派', '纪律模范', '学霸光环', '体育明星',
+    '文艺骨干', '科技达人', '英语小达人', '行走的百科全书',
+    '班级网红', '段子手', '帅气担当', '手工巧手', '古诗词小能手',
+    '小小书法家', '冷面笑匠', '时间管理大师', '零食分享家',
+]
 RELATION_TYPES = ['母亲', '父亲', '爷爷', '奶奶', '外公', '外婆', '其他亲属']
 EDUCATION_STYLES = ['协同型', '焦虑型', '放手型', '严格型', '质疑型']
 AVAILABILITY_OPTIONS = ['工作日有空', '周末有空', '线上', '线下', '可担任家长志愿者']
@@ -197,7 +224,11 @@ async def download_student_template():
 
 
 @router.post("/students/upload")
-async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+async def upload_students(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Batch import students and their parents from Excel file."""
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(400, "请上传 .xlsx 或 .xls 格式文件")
@@ -234,8 +265,10 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
         parent_notes = str(row[15] or '').strip() if len(row) > 15 else ''
         parent_availability_raw = str(row[16] or '').strip() if len(row) > 16 else ''
 
-        # Check if student already exists
-        existing = await db.execute(select(Student).where(Student.name == pinyin))
+        # Check if student already exists for this user
+        existing = await db.execute(
+            select(Student).where(and_(Student.name == pinyin, Student.user_id == current_user.id))
+        )
         student = existing.scalar_one_or_none()
 
         if not student:
@@ -263,6 +296,7 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
                 learning_profile=learning_profile,
                 behavior_notes=behavior_notes,
                 special_needs=special_needs,
+                user_id=current_user.id,
             )
             db.add(student)
             await db.flush()
@@ -278,6 +312,7 @@ async def upload_students(file: UploadFile = File(...), db: AsyncSession = Depen
                 education_style=parent_education,
                 communication_notes=parent_notes,
                 availability=parent_availability,
+                user_id=current_user.id,
             )
             db.add(parent)
             created_parents.append(f"{parent_pinyin}({pinyin})")
@@ -369,7 +404,11 @@ async def download_parent_template():
 
 
 @router.post("/parents/upload")
-async def upload_parents(file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+async def upload_parents(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Batch import parents from Excel file."""
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(400, "请上传 .xlsx 或 .xls 格式文件")
@@ -391,8 +430,10 @@ async def upload_parents(file: UploadFile = File(...), db: AsyncSession = Depend
         communication_notes = str(row[4] or '').strip()
         availability_raw = str(row[5] or '').strip()
 
-        # Find student
-        result = await db.execute(select(Student).where(Student.name == student_pinyin))
+        # Find student (must belong to current user)
+        result = await db.execute(
+            select(Student).where(and_(Student.name == student_pinyin, Student.user_id == current_user.id))
+        )
         student = result.scalar_one_or_none()
         if not student:
             errors.append(f"第{row_idx}行: 学生'{student_pinyin}'不存在，已跳过")
@@ -407,6 +448,7 @@ async def upload_parents(file: UploadFile = File(...), db: AsyncSession = Depend
             education_style=education_style,
             communication_notes=communication_notes,
             availability=availability,
+            user_id=current_user.id,
         )
         db.add(parent)
         created.append(parent_pinyin)

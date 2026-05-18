@@ -21,6 +21,7 @@ export default function Communication() {
   const [contextNotes, setContextNotes] = useState('');
   const [strategies, setStrategies] = useState<CommunicationStrategy[]>([]);
   const [generating, setGenerating] = useState(false);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   // Active mode
   const [activeType, setActiveType] = useState('报喜型');
@@ -237,15 +238,19 @@ export default function Communication() {
             </div>
           ) : (
             <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
-              {history.map((h, i) => (
-                <div key={i} className="px-5 py-3 hover:bg-gray-50">
+              {history.map((h, i) => {
+                const isExpanded = expandedId === h.id;
+                return (
+                <div key={i} className="px-5 py-3 hover:bg-gray-50 cursor-pointer"
+                  onClick={() => setExpandedId(isExpanded ? null : h.id)}>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs text-gray-400">
                       {new Date(h.created_at).toLocaleString('zh-CN')}
                     </span>
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={async () => {
+                        onClick={async (e) => {
+                          e.stopPropagation();
                           await communicationApi.toggleStar(h.id);
                           loadHistory();
                         }}
@@ -260,11 +265,39 @@ export default function Communication() {
                   <p className="text-sm text-gray-700 line-clamp-2">{h.incoming_message}</p>
                   {h.reply_strategies?.length > 0 && (
                     <div className="mt-1 text-xs text-indigo-500">
-                      {h.reply_strategies.length} 条回复策略
+                      {isExpanded ? '▲ ' : '▼ '}{h.reply_strategies.length} 条回复策略
+                    </div>
+                  )}
+                  {isExpanded && h.reply_strategies?.length > 0 && (
+                    <div className="mt-3 space-y-3 pl-2 border-l-2 border-indigo-100">
+                      {h.reply_strategies.map((rs: any, j: number) => (
+                        <div key={j} className="bg-gray-50 rounded-lg p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs font-medium rounded-full">
+                              {rs.strategy || `策略 ${j + 1}`}
+                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(rs.reply);
+                              }}
+                              className="text-xs text-gray-400 hover:text-gray-600"
+                            >
+                              复制
+                            </button>
+                          </div>
+                          <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{rs.reply}</p>
+                        </div>
+                      ))}
+                      {h.selected_reply && (
+                        <div className="text-xs text-gray-400 mt-1">
+                          已选回复：{h.selected_reply.slice(0, 100)}...
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              ))}
+              )})}
             </div>
           )}
         </div>

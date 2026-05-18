@@ -1,19 +1,23 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, and_
 from database import get_db
-from models import Student, Event
+from models import Student, Event, User
 from schemas import MediationRequest, DisciplineRequest
 from services.ai_service import generate_mediation_guidance, generate_discipline_suggestion
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
-from dependencies import pagination
+from dependencies import pagination, get_current_user
 
 router = APIRouter(prefix="/api/mediation", tags=["mediation"])
 
 
 @router.post("/guidance")
-async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depends(get_db)):
+async def get_mediation_guidance(
+    data: MediationRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Get AI guidance for any step of the 5-step mediation flow."""
     if data.step < 1 or data.step > 5:
         raise HTTPException(status_code=400, detail="步骤必须在1-5之间")
@@ -21,7 +25,7 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
     # Load involved student profiles
     involved_students = []
     for sid in data.involved_student_ids:
-        profile = await get_student_full_profile(db, sid)
+        profile = await get_student_full_profile(db, sid, current_user.id)
         if profile:
             involved_students.append(profile)
 
@@ -31,7 +35,7 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
     # Load witness profiles if any
     witness_students = []
     for sid in data.witness_student_ids:
-        profile = await get_student_full_profile(db, sid)
+        profile = await get_student_full_profile(db, sid, current_user.id)
         if profile:
             witness_students.append(profile)
 
@@ -49,7 +53,7 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
 
     # Save event record on step 1
     if data.step == 1:
-        semester_id = await get_active_semester_id(db)
+        semester_id = await get_active_semester_id(db, current_user.id)
         event = Event(
             event_type="纠纷",
             event_nature="纠纷调解",
@@ -57,6 +61,7 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
             severity=data.severity,
             related_student_ids=data.involved_student_ids,
             semester_id=semester_id,
+            user_id=current_user.id,
         )
         db.add(event)
         await db.commit()
@@ -65,19 +70,26 @@ async def get_mediation_guidance(data: MediationRequest, db: AsyncSession = Depe
 
 
 @router.post("/discipline")
-async def get_discipline_suggestion(data: DisciplineRequest, db: AsyncSession = Depends(get_db)):
+async def get_discipline_suggestion(
+    data: DisciplineRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Get AI-generated discipline suggestions with compliance guardrails."""
 
     # Load student profile
-    profile = await get_student_full_profile(db, data.student_id)
+    profile = await get_student_full_profile(db, data.student_id, current_user.id)
     if not profile:
         raise HTTPException(status_code=404, detail="学生不存在")
 
     # Get past discipline events
     events_result = await db.execute(
         select(Event).where(
-            Event.student_id == data.student_id,
-            Event.event_nature == "纪律管理"
+            and_(
+                Event.student_id == data.student_id,
+                Event.event_nature == "纪律管理",
+                Event.user_id == current_user.id,
+            )
         ).order_by(Event.created_at.desc()).limit(10)
     )
     past_behaviors = [
@@ -98,7 +110,7 @@ async def get_discipline_suggestion(data: DisciplineRequest, db: AsyncSession = 
     )
 
     # Save discipline event record
-    semester_id = await get_active_semester_id(db)
+    semester_id = await get_active_semester_id(db, current_user.id)
     event = Event(
         student_id=data.student_id,
         event_type="纪律",
@@ -106,6 +118,7 @@ async def get_discipline_suggestion(data: DisciplineRequest, db: AsyncSession = 
         description=data.description,
         severity=data.severity,
         semester_id=semester_id,
+        user_id=current_user.id,
     )
     db.add(event)
     await db.commit()
@@ -118,12 +131,16 @@ async def get_discipline_history(
     student_id: int,
     p: dict = Depends(pagination),
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Get discipline history for a student."""
     result = await db.execute(
         select(Event).where(
-            Event.student_id == student_id,
-            Event.event_nature == "纪律管理"
+            and_(
+                Event.student_id == student_id,
+                Event.event_nature == "纪律管理",
+                Event.user_id == current_user.id,
+            )
         ).order_by(Event.created_at.desc())
         .offset(p["offset"]).limit(p["limit"])
     )
