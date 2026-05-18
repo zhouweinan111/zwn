@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # --- Student ---
@@ -266,3 +266,45 @@ class KnowledgeEntryOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+# ── Auth schemas ──
+
+class SendCodeRequest(BaseModel):
+    phone: str = Field(..., min_length=11, max_length=11, pattern=r"^1[3-9]\d{9}$")
+
+class LoginRegisterRequest(BaseModel):
+    phone: str = Field(..., min_length=11, max_length=11)
+    code: str = Field(..., min_length=6, max_length=6)
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    user: dict
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+class AccessTokenResponse(BaseModel):
+    access_token: str
+
+# ── Admin schemas ──
+
+class UserOut(BaseModel):
+    id: str
+    phone: str
+    role: str
+    is_active: bool
+    last_login_at: str | None
+    created_at: str
+
+    class Config:
+        from_attributes = True
+
+class UserUpdateRequest(BaseModel):
+    role: str | None = None
+    is_active: bool | None = None
+
+class AdminStats(BaseModel):
+    total_users: int
+    active_today: int
+    new_this_month: int
