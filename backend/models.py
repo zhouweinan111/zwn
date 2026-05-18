@@ -1,6 +1,8 @@
+import uuid
 from datetime import datetime
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Boolean, Date, Index
 from sqlalchemy.orm import relationship
+from sqlalchemy.dialects.postgresql import UUID
 from database import Base
 
 
@@ -8,6 +10,7 @@ class Semester(Base):
     __tablename__ = "semesters"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     name = Column(String(100), nullable=False)  # e.g., "2026年春季学期"
     start_date = Column(Date, nullable=False)
     end_date = Column(Date, nullable=False)
@@ -19,6 +22,7 @@ class Student(Base):
     __tablename__ = "students"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     name = Column(String(50), unique=True, nullable=False)  # 学生真实姓名
     gender = Column(String(10), default="")
     role = Column(String(50), default="")
@@ -41,6 +45,7 @@ class Parent(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
     name = Column(String(30), default="")
     relation_type = Column(String(50), default="")
@@ -57,6 +62,7 @@ class ClassInfo(Base):
     __tablename__ = "class_info"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     grade = Column(Integer, nullable=False)
     student_count = Column(Integer, default=0)
     class_name = Column(String(100), default="")
@@ -76,6 +82,7 @@ class Event(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
     parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
@@ -95,6 +102,7 @@ class CommentHistory(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=False)
     content = Column(Text, default="")
@@ -112,6 +120,7 @@ class CommunicationLog(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     parent_id = Column(Integer, ForeignKey("parents.id"), nullable=True)
     student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
@@ -130,6 +139,7 @@ class ActivityPlan(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     semester_id = Column(Integer, ForeignKey("semesters.id"), nullable=True)
     activity_type = Column(String(50), nullable=False)
     topic = Column(String(200), default="")
@@ -145,6 +155,7 @@ class KnowledgeEntry(Base):
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     category = Column(String(50), nullable=False, default="")  # "parent_type" or "common_scenario"
     entry_key = Column(String(100), default="")
     field_1 = Column(Text, default="")  # description or scenario
@@ -152,3 +163,28 @@ class KnowledgeEntry(Base):
     sort_order = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone = Column(String(11), unique=True, nullable=False, index=True)
+    role = Column(String(16), nullable=False, default="teacher")  # "teacher" | "admin"
+    is_active = Column(Boolean, nullable=False, default=True)
+    last_login_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SmsCode(Base):
+    __tablename__ = "sms_codes"
+    __table_args__ = (
+        Index("ix_sms_codes_phone", "phone"),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    phone = Column(String(11), nullable=False)
+    code = Column(String(6), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
