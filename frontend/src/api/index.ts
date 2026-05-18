@@ -137,8 +137,10 @@ export const commentsApi = {
     request<{ student_id: number; comment: string; style: string }>('/comments/generate', { method: 'POST', body: JSON.stringify(data) }),
   generateBatch: (data: { student_ids: number[]; style?: string }) =>
     request<Array<{ student_id: number; comment: string; style: string }>>('/comments/generate-batch', { method: 'POST', body: JSON.stringify(data) }),
+  historyAll: () => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string; starred: boolean }>>('/comments/history'),
   history: (studentId: number) => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string; starred: boolean }>>(`/comments/history/${studentId}`),
   toggleStar: (id: number) => request<{ starred: boolean }>(`/comments/history/${id}/star`, { method: 'PATCH' }),
+  deleteHistory: (id: number) => request<{ ok: boolean }>(`/comments/history/${id}`, { method: 'DELETE' }),
 };
 
 // Communication

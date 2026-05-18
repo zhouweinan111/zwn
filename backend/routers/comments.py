@@ -76,6 +76,22 @@ async def generate_batch_comments(
     return results
 
 
+@router.get("/history")
+async def get_all_comment_history(
+    p: dict = Depends(pagination),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CommentHistory)
+        .where(CommentHistory.user_id == current_user.id)
+        .order_by(CommentHistory.generated_at.desc())
+        .offset(p["offset"])
+        .limit(p["limit"])
+    )
+    return result.scalars().all()
+
+
 @router.get("/history/{student_id}")
 async def get_comment_history(
     student_id: int,
@@ -91,6 +107,25 @@ async def get_comment_history(
         .limit(p["limit"])
     )
     return result.scalars().all()
+
+
+@router.delete("/history/{comment_id}")
+async def delete_comment(
+    comment_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CommentHistory).where(
+            and_(CommentHistory.id == comment_id, CommentHistory.user_id == current_user.id)
+        )
+    )
+    record = result.scalar_one_or_none()
+    if not record:
+        raise HTTPException(status_code=404, detail="记录不存在")
+    await db.delete(record)
+    await db.commit()
+    return {"ok": True}
 
 
 @router.patch("/history/{comment_id}/star")

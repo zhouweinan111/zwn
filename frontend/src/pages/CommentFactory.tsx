@@ -24,10 +24,16 @@ export default function CommentFactory() {
     studentsApi.list().then(setStudents);
   }, []);
 
-  useEffect(() => {
-    if (mode === 'history' && historyStudentId) {
+  const fetchHistory = () => {
+    if (historyStudentId) {
       commentsApi.history(historyStudentId).then(setCommentHistory).catch(() => setCommentHistory([]));
+    } else {
+      commentsApi.historyAll().then(setCommentHistory).catch(() => setCommentHistory([]));
     }
+  };
+
+  useEffect(() => {
+    if (mode === 'history') fetchHistory();
   }, [mode, historyStudentId]);
 
   const toggleSelectAll = () => {
@@ -246,10 +252,20 @@ export default function CommentFactory() {
       </>)}
       {mode === 'history' && (
         <div className="space-y-6">
-          {/* Student selector for history */}
+          {/* Student filter */}
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-            <h3 className="font-semibold text-gray-800 mb-4">选择学生查看生成记录</h3>
+            <h3 className="font-semibold text-gray-800 mb-4">
+              筛选学生（不选则显示全部）
+            </h3>
             <div className="flex flex-wrap gap-2">
+              {historyStudentId && (
+                <button
+                  onClick={() => { setHistoryStudentId(null); setExpandedId(null); }}
+                  className="px-3 py-1.5 text-sm rounded-full border bg-red-50 text-red-600 border-red-200 hover:bg-red-100"
+                >
+                  清除筛选
+                </button>
+              )}
               {students.map((s) => (
                 <button
                   key={s.id}
@@ -270,79 +286,99 @@ export default function CommentFactory() {
           </div>
 
           {/* History list */}
-          {historyStudentId && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-              <div className="p-5 border-b border-gray-100">
-                <h3 className="font-semibold text-gray-800">
-                  生成记录 — {students.find((s) => s.id === historyStudentId)?.name || ''}
-                </h3>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+            <div className="p-5 border-b border-gray-100">
+              <h3 className="font-semibold text-gray-800">
+                生成记录{historyStudentId ? ` — ${students.find((s) => s.id === historyStudentId)?.name || ''}` : '（全部）'}
+              </h3>
+            </div>
+            {commentHistory.length === 0 ? (
+              <div className="p-10 text-center text-gray-400">
+                暂无评语生成记录
               </div>
-              {commentHistory.length === 0 ? (
-                <div className="p-10 text-center text-gray-400">
-                  暂无该学生的评语生成记录
-                </div>
-              ) : (
-                <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
-                  {commentHistory.map((h: any) => {
-                    const isExpanded = expandedId === h.id;
-                    return (
-                      <div
-                        key={h.id}
-                        onClick={() => setExpandedId(isExpanded ? null : h.id)}
-                        className="px-5 py-3 hover:bg-gray-50 cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between mb-1">
+            ) : (
+              <div className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
+                {commentHistory.map((h: any) => {
+                  const isExpanded = expandedId === h.id;
+                  return (
+                    <div
+                      key={h.id}
+                      onClick={() => setExpandedId(isExpanded ? null : h.id)}
+                      className="px-5 py-3 hover:bg-gray-50 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center gap-2">
                           <span className="text-xs text-gray-400">
                             {new Date(h.generated_at).toLocaleString('zh-CN')}
                           </span>
-                          <div className="flex items-center gap-2">
+                          {!historyStudentId && (
+                            <span className="text-xs font-medium text-indigo-600">
+                              {getStudentName(h.student_id)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await commentsApi.toggleStar(h.id);
+                              fetchHistory();
+                            }}
+                            className={`text-sm ${h.starred ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}`}
+                            title={h.starred ? '取消收藏' : '收藏'}
+                          >
+                            {h.starred ? '★' : '☆'}
+                          </button>
+                          <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs rounded-full">
+                            {h.style || '评语'}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="text-sm text-gray-700 line-clamp-2">
+                        {h.content?.slice(0, 120) || '(无内容)'}
+                      </p>
+                      <div className="mt-1 text-xs text-indigo-500">
+                        {isExpanded ? '▲ 收起' : '▼ 展开完整内容'}
+                      </div>
+                      {isExpanded && (
+                        <div className="mt-3 bg-gray-50 rounded-lg p-4">
+                          <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
+                            {h.content}
+                          </p>
+                          <div className="flex gap-2 mt-3">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(h.content);
+                              }}
+                              className="px-3 py-1 text-xs border border-gray-200 rounded hover:bg-gray-100"
+                            >
+                              复制
+                            </button>
                             <button
                               onClick={async (e) => {
                                 e.stopPropagation();
-                                await commentsApi.toggleStar(h.id);
-                                commentsApi.history(historyStudentId!).then(setCommentHistory);
+                                if (!confirm('确定删除这条记录？')) return;
+                                try {
+                                  await commentsApi.deleteHistory(h.id);
+                                  fetchHistory();
+                                } catch (err: any) {
+                                  alert(err.message);
+                                }
                               }}
-                              className={`text-sm ${h.starred ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}`}
-                              title={h.starred ? '取消收藏' : '收藏'}
+                              className="px-3 py-1 text-xs border border-red-200 text-red-500 rounded hover:bg-red-50"
                             >
-                              {h.starred ? '★' : '☆'}
+                              删除
                             </button>
-                            <span className="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs rounded-full">
-                              {h.style || '评语'}
-                            </span>
                           </div>
                         </div>
-                        <p className="text-sm text-gray-700 line-clamp-2">
-                          {h.content?.slice(0, 120) || '(无内容)'}
-                        </p>
-                        <div className="mt-1 text-xs text-indigo-500">
-                          {isExpanded ? '▲ 收起' : '▼ 展开完整内容'}
-                        </div>
-                        {isExpanded && (
-                          <div className="mt-3 bg-gray-50 rounded-lg p-4">
-                            <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
-                              {h.content}
-                            </p>
-                            <div className="flex gap-2 mt-3">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigator.clipboard.writeText(h.content);
-                                }}
-                                className="px-3 py-1 text-xs border border-gray-200 rounded hover:bg-gray-100"
-                              >
-                                复制
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
