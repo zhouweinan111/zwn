@@ -1,5 +1,6 @@
 """SMS verification code service. Provider-agnostic interface."""
 
+import os
 import random
 import logging
 from abc import ABC, abstractmethod
@@ -9,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from config import SMS_PROVIDER
 
 logger = logging.getLogger(__name__)
+
+LOG_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "sms_codes.log")
 
 
 class SmsProvider(ABC):
@@ -31,6 +34,12 @@ class ConsoleSmsProvider(SmsProvider):
             print(banner)
         except UnicodeEncodeError:
             print(banner.encode('ascii', errors='replace').decode('ascii'))
+        # Also write to log file for easy access
+        try:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(f"{datetime.utcnow().isoformat()} | Phone: {phone} | Code: {code}\n")
+        except Exception:
+            pass
         return True
 
 
