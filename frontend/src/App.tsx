@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
+import AdminLayout from './components/AdminLayout';
 import Dashboard from './pages/Dashboard';
 import StudentList from './pages/StudentList';
 import StudentDetail from './pages/StudentDetail';
@@ -16,77 +16,68 @@ import TreeHole from './pages/TreeHole';
 import ObservationPage from './pages/ObservationPage';
 import SemesterReportPage from './pages/SemesterReport';
 import EventDetail from './pages/EventDetail';
-import { hasToken, setToken } from './api';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import UserManagement from './pages/admin/UserManagement';
+import AdminStats from './pages/admin/AdminStats';
+import { hasToken, getCurrentUser } from './api';
 import { ConfirmProvider } from './components/ConfirmProvider';
 import { SemesterProvider } from './contexts/SemesterContext';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const [token, setTokenInput] = useState('');
-  const [authed, setAuthed] = useState(hasToken());
+  if (!hasToken()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
 
-  if (authed) return <>{children}</>;
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white rounded-2xl p-10 shadow-none border border-gray-200 w-full max-w-sm">
-        <h2 className="text-2xl font-bold text-gray-800 mb-1">瀛怀朝夕</h2>
-        <p className="text-xs text-gray-400 mb-6">瀛怀纳山海，朝夕伴师行</p>
-        <p className="text-sm text-gray-500 mb-4">请输入访问令牌以继续</p>
-        <input
-          type="password"
-          value={token}
-          onChange={(e) => setTokenInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && token.trim()) {
-              setToken(token.trim());
-              setAuthed(true);
-            }
-          }}
-          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
-          placeholder="访问令牌"
-          autoFocus
-        />
-        <button
-          onClick={() => { if (token.trim()) { setToken(token.trim()); setAuthed(true); } }}
-          disabled={!token.trim()}
-          className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
-        >
-          进入
-        </button>
-      </div>
-    </div>
-  );
+function AdminGate({ children }: { children: React.ReactNode }) {
+  const user = getCurrentUser();
+  if (!user || user.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthGate>
-        <ConfirmProvider>
-          <SemesterProvider>
-            <Routes>
-            <Route element={<Layout />}>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/students" element={<StudentList />} />
-              <Route path="/students/new" element={<StudentForm />} />
-              <Route path="/students/:id" element={<StudentDetail />} />
-              <Route path="/students/:id/edit" element={<StudentForm />} />
-              <Route path="/class-info" element={<ClassInfoPage />} />
-              <Route path="/events" element={<EventsPage />} />
-              <Route path="/events/new" element={<EventForm />} />
-              <Route path="/events/:id" element={<EventDetail />} />
-              <Route path="/comments" element={<CommentFactory />} />
-              <Route path="/communication" element={<Communication />} />
-              <Route path="/activities" element={<ActivityDesign />} />
-              <Route path="/mediation" element={<MediationPage />} />
-              <Route path="/treehole" element={<TreeHole />} />
-              <Route path="/observations" element={<ObservationPage />} />
-              <Route path="/report" element={<SemesterReportPage />} />
-            </Route>
-            </Routes>
-          </SemesterProvider>
-        </ConfirmProvider>
-      </AuthGate>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+
+        <Route element={
+          <AuthGate>
+            <ConfirmProvider>
+              <SemesterProvider>
+                <Layout />
+              </SemesterProvider>
+            </ConfirmProvider>
+          </AuthGate>
+        }>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/students" element={<StudentList />} />
+          <Route path="/students/new" element={<StudentForm />} />
+          <Route path="/students/:id" element={<StudentDetail />} />
+          <Route path="/students/:id/edit" element={<StudentForm />} />
+          <Route path="/class-info" element={<ClassInfoPage />} />
+          <Route path="/events" element={<EventsPage />} />
+          <Route path="/events/new" element={<EventForm />} />
+          <Route path="/events/:id" element={<EventDetail />} />
+          <Route path="/comments" element={<CommentFactory />} />
+          <Route path="/communication" element={<Communication />} />
+          <Route path="/activities" element={<ActivityDesign />} />
+          <Route path="/mediation" element={<MediationPage />} />
+          <Route path="/treehole" element={<TreeHole />} />
+          <Route path="/observations" element={<ObservationPage />} />
+          <Route path="/report" element={<SemesterReportPage />} />
+
+          <Route element={<AdminGate><AdminLayout /></AdminGate>}>
+            <Route path="/admin/users" element={<UserManagement />} />
+            <Route path="/admin/stats" element={<AdminStats />} />
+          </Route>
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }
