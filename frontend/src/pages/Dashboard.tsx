@@ -45,6 +45,7 @@ export default function Dashboard() {
     });
     const charData = Object.entries(tagCounts)
       .sort((a, b) => b[1] - a[1])
+      .slice(0, 20)
       .map(([name, value]) => ({ name, value }));
 
     // Event nature pie
@@ -139,11 +140,11 @@ export default function Dashboard() {
           {stats.charData.length === 0 ? (
             <div className="text-center py-12 text-gray-400">暂无数据</div>
           ) : (
-            <ResponsiveContainer width="100%" height={300}>
+            <ResponsiveContainer width="100%" height={400}>
               <BarChart data={stats.charData} layout="vertical" margin={{ left: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis type="number" tick={{ fontSize: 12 }} />
-                <YAxis type="category" dataKey="name" width={70} tick={{ fontSize: 12 }} />
+                <YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Bar dataKey="value" fill="#6366f1" radius={[0, 4, 4, 0]} name="人数" />
               </BarChart>

@@ -109,7 +109,7 @@ async def get_comment_history(
     return result.scalars().all()
 
 
-@router.delete("/history/{comment_id}")
+@router.delete("/history/{comment_id}/delete")
 async def delete_comment(
     comment_id: int,
     db: AsyncSession = Depends(get_db),

@@ -140,7 +140,7 @@ export const commentsApi = {
   historyAll: () => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string; starred: boolean }>>('/comments/history'),
   history: (studentId: number) => request<Array<{ id: number; student_id: number; content: string; style: string; generated_at: string; starred: boolean }>>(`/comments/history/${studentId}`),
   toggleStar: (id: number) => request<{ starred: boolean }>(`/comments/history/${id}/star`, { method: 'PATCH' }),
-  deleteHistory: (id: number) => request<{ ok: boolean }>(`/comments/history/${id}`, { method: 'DELETE' }),
+  deleteHistory: (id: number) => request<{ ok: boolean }>(`/comments/history/${id}/delete`, { method: 'DELETE' }),
 };
 
 // Communication
