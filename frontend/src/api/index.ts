@@ -1,37 +1,79 @@
 import type {
   Student, Parent, ClassInfo, Event, StudentProfile,
   TimelineItem, CommunicationStrategy, KnowledgeBase,
-  ImportResult, Semester, SemesterReport
+  ImportResult, Semester, SemesterReport,
+  UserInfo, AdminUsersResponse, AdminStats
 } from '../types';
 
 const BASE = '/api';
 
-function getToken(): string | null {
-  return localStorage.getItem('auth_token');
+// ── Token management ──
+
+function getAccessToken(): string | null {
+  return localStorage.getItem('access_token');
 }
 
-export function setToken(token: string) {
-  localStorage.setItem('auth_token', token);
+function getRefreshToken(): string | null {
+  return localStorage.getItem('refresh_token');
+}
+
+export function setTokens(access: string, refresh: string) {
+  localStorage.setItem('access_token', access);
+  localStorage.setItem('refresh_token', refresh);
+}
+
+export function clearTokens() {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
 }
 
 export function hasToken(): boolean {
-  return Boolean(getToken());
+  return Boolean(getAccessToken());
+}
+
+export function getCurrentUser(): UserInfo | null {
+  const raw = localStorage.getItem('current_user');
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+export function setCurrentUser(user: UserInfo) {
+  localStorage.setItem('current_user', JSON.stringify(user));
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getAccessToken();
+  const headers: Record<string, string> = {};
+  if (!(options?.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  const res = await fetch(`${BASE}${url}`, {
-    headers,
-    ...options,
-  });
+  const res = await fetch(`${BASE}${url}`, { headers, ...options });
   if (res.status === 204) return undefined as T;
   if (res.status === 401) {
-    localStorage.removeItem('auth_token');
-    throw new Error('认证失败，请刷新页面重新设置访问令牌');
+    const refreshToken = getRefreshToken();
+    if (refreshToken) {
+      try {
+        const refreshRes = await fetch(`${BASE}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (refreshRes.ok) {
+          const { access_token } = await refreshRes.json();
+          localStorage.setItem('access_token', access_token);
+          headers['Authorization'] = `Bearer ${access_token}`;
+          const retryRes = await fetch(`${BASE}${url}`, { headers, ...options });
+          if (retryRes.ok) return retryRes.json();
+        }
+      } catch {}
+    }
+    clearTokens();
+    localStorage.removeItem('current_user');
+    window.location.href = '/login';
+    throw new Error('认证已过期，请重新登录');
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -126,7 +168,7 @@ export const communicationApi = {
 // Import / Export
 export const importApi = {
   downloadStudentTemplate: async () => {
-    const token = getToken();
+    const token = getAccessToken();
     const res = await fetch(`${BASE}/import/students/template`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
@@ -140,7 +182,7 @@ export const importApi = {
     URL.revokeObjectURL(url);
   },
   downloadParentTemplate: async () => {
-    const token = getToken();
+    const token = getAccessToken();
     const res = await fetch(`${BASE}/import/parents/template`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
@@ -156,8 +198,10 @@ export const importApi = {
   uploadStudents: async (file: File): Promise<ImportResult> => {
     const formData = new FormData();
     formData.append('file', file);
+    const token = getAccessToken();
     const res = await fetch(`${BASE}/import/students/upload`, {
       method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
     });
     if (!res.ok) {
@@ -169,8 +213,10 @@ export const importApi = {
   uploadParents: async (file: File): Promise<ImportResult> => {
     const formData = new FormData();
     formData.append('file', file);
+    const token = getAccessToken();
     const res = await fetch(`${BASE}/import/parents/upload`, {
       method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
     });
     if (!res.ok) {
@@ -264,4 +310,34 @@ export const archiveApi = {
   studentProfile: (id: number) => request<StudentProfile>(`/archive/student/${id}`),
   studentTimeline: (id: number) => request<TimelineItem[]>(`/archive/student/${id}/timeline`),
   classTimeline: () => request<Array<{ id: number; event_nature: string; description: string; date: string }>>('/archive/class-timeline'),
+};
+
+// ── Auth ──
+export const authApi = {
+  sendCode: (phone: string) =>
+    request<{ ok: boolean }>('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
+  register: (phone: string, code: string) =>
+    request<{ access_token: string; refresh_token: string; user: UserInfo }>(
+      '/auth/register', { method: 'POST', body: JSON.stringify({ phone, code }) }
+    ),
+  login: (phone: string, code: string) =>
+    request<{ access_token: string; refresh_token: string; user: UserInfo }>(
+      '/auth/login', { method: 'POST', body: JSON.stringify({ phone, code }) }
+    ),
+};
+
+// ── Admin ──
+export const adminApi = {
+  listUsers: (search?: string, page?: number, pageSize?: number) => {
+    const qs = new URLSearchParams();
+    if (search) qs.set('search', search);
+    if (page) qs.set('page', String(page));
+    if (pageSize) qs.set('page_size', String(pageSize));
+    return request<AdminUsersResponse>(`/admin/users?${qs}`);
+  },
+  updateUser: (id: string, data: { role?: string; is_active?: boolean }) =>
+    request<{ ok: boolean }>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteUser: (id: string) =>
+    request<{ ok: boolean }>(`/admin/users/${id}`, { method: 'DELETE' }),
+  getStats: () => request<AdminStats>('/admin/stats'),
 };
