@@ -12,7 +12,6 @@ export default function RegisterPage() {
   const [countdown, setCountdown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [devCode, setDevCode] = useState('');
 
   useEffect(() => {
     if (hasToken()) navigate('/', { replace: true });
@@ -28,12 +27,10 @@ export default function RegisterPage() {
   const sendCode = async () => {
     if (phone.length !== 11) { setError('请输入正确的手机号'); return; }
     setError('');
-    setDevCode('');
     setLoading(true);
     try {
-      const res = await authApi.sendCode(phone);
+      await authApi.sendCode(phone);
       setCountdown(60);
-      if (res.code) setDevCode(res.code);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -111,11 +108,6 @@ export default function RegisterPage() {
                   {countdown > 0 ? `${countdown}s` : '获取验证码'}
                 </button>
               </div>
-              {devCode && (
-                <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-700 text-center font-mono">
-                  DEV: {devCode}
-                </div>
-              )}
             </div>
             <button
               onClick={() => setStep('password')}

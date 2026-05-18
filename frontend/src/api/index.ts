@@ -315,7 +315,7 @@ export const archiveApi = {
 // ── Auth ──
 export const authApi = {
   sendCode: (phone: string) =>
-    request<{ ok: boolean; code?: string }>('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
+    request<{ ok: boolean }>('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
   register: (phone: string, code: string, password: string) =>
     request<{ access_token: string; refresh_token: string; user: UserInfo }>(
       '/auth/register', { method: 'POST', body: JSON.stringify({ phone, code, password }) }
