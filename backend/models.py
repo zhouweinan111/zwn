@@ -170,6 +170,7 @@ class User(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     phone = Column(String(11), unique=True, nullable=False, index=True)
+    hashed_password = Column(String(128), nullable=True)  # bcrypt hash, nullable for migration
     role = Column(String(16), nullable=False, default="teacher")  # "teacher" | "admin"
     is_active = Column(Boolean, nullable=False, default=True)
     last_login_at = Column(DateTime, nullable=True)

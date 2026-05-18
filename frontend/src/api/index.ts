@@ -316,13 +316,17 @@ export const archiveApi = {
 export const authApi = {
   sendCode: (phone: string) =>
     request<{ ok: boolean }>('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
-  register: (phone: string, code: string) =>
+  register: (phone: string, code: string, password: string) =>
     request<{ access_token: string; refresh_token: string; user: UserInfo }>(
-      '/auth/register', { method: 'POST', body: JSON.stringify({ phone, code }) }
+      '/auth/register', { method: 'POST', body: JSON.stringify({ phone, code, password }) }
     ),
-  login: (phone: string, code: string) =>
+  loginSms: (phone: string, code: string) =>
     request<{ access_token: string; refresh_token: string; user: UserInfo }>(
-      '/auth/login', { method: 'POST', body: JSON.stringify({ phone, code }) }
+      '/auth/login/sms', { method: 'POST', body: JSON.stringify({ phone, code }) }
+    ),
+  loginPassword: (phone: string, password: string) =>
+    request<{ access_token: string; refresh_token: string; user: UserInfo }>(
+      '/auth/login/password', { method: 'POST', body: JSON.stringify({ phone, password }) }
     ),
 };
 

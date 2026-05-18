@@ -1,4 +1,4 @@
-"""Auth routes: send verification code, register, login, refresh token."""
+"""Auth routes: send code, register, login (SMS + password), refresh token."""
 
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,9 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import User
-from schemas import SendCodeRequest, LoginRegisterRequest, TokenResponse, RefreshRequest, AccessTokenResponse
+from schemas import (
+    SendCodeRequest, SmsLoginRequest, PasswordLoginRequest,
+    RegisterRequest, TokenResponse, RefreshRequest, AccessTokenResponse,
+)
 from services.sms_service import can_send_code, send_and_store_code, verify_code
-from utils.auth import create_token_pair, decode_token, create_access_token
+from utils.auth import create_token_pair, decode_token, create_access_token, hash_password, verify_password
 from jose import JWTError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -21,6 +24,7 @@ def _user_to_dict(user: User) -> dict:
         "phone": user.phone[:3] + "****" + user.phone[7:],
         "role": user.role,
         "is_active": user.is_active,
+        "has_password": user.hashed_password is not None,
         "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
         "created_at": user.created_at.isoformat() if user.created_at else None,
     }
@@ -36,13 +40,12 @@ async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/register", response_model=TokenResponse)
-async def register(req: LoginRegisterRequest, db: AsyncSession = Depends(get_db)):
+async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     if not await verify_code(db, req.phone, req.code):
         raise HTTPException(status_code=400, detail="验证码错误或已过期")
 
     result = await db.execute(select(User).where(User.phone == req.phone))
-    existing = result.scalars().first()
-    if existing:
+    if result.scalars().first():
         raise HTTPException(status_code=400, detail="该手机号已注册，请直接登录")
 
     result = await db.execute(select(User).limit(1))
@@ -50,6 +53,7 @@ async def register(req: LoginRegisterRequest, db: AsyncSession = Depends(get_db)
 
     user = User(
         phone=req.phone,
+        hashed_password=hash_password(req.password),
         role="admin" if is_first else "teacher",
         is_active=True,
         last_login_at=datetime.utcnow(),
@@ -63,16 +67,31 @@ async def register(req: LoginRegisterRequest, db: AsyncSession = Depends(get_db)
     return TokenResponse(**tokens, user=_user_to_dict(user))
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login(req: LoginRegisterRequest, db: AsyncSession = Depends(get_db)):
+@router.post("/login/sms", response_model=TokenResponse)
+async def login_sms(req: SmsLoginRequest, db: AsyncSession = Depends(get_db)):
     if not await verify_code(db, req.phone, req.code):
         raise HTTPException(status_code=400, detail="验证码错误或已过期")
+    return await _do_login(db, req.phone)
 
+
+@router.post("/login/password", response_model=TokenResponse)
+async def login_password(req: PasswordLoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.phone == req.phone))
     user = result.scalars().first()
     if not user:
-        raise HTTPException(status_code=400, detail="该手机号未注册，请先注册")
+        raise HTTPException(status_code=400, detail="该手机号未注册")
+    if not user.hashed_password:
+        raise HTTPException(status_code=400, detail="该账号未设置密码，请用验证码登录")
+    if not verify_password(req.password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="密码错误")
+    return await _do_login(db, req.phone)
 
+
+async def _do_login(db: AsyncSession, phone: str) -> TokenResponse:
+    result = await db.execute(select(User).where(User.phone == phone))
+    user = result.scalars().first()
+    if not user:
+        raise HTTPException(status_code=400, detail="该手机号未注册，请先注册")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="账号已被禁用，请联系管理员")
 
