@@ -20,11 +20,17 @@ class SmsProvider(ABC):
 class ConsoleSmsProvider(SmsProvider):
     async def send(self, phone: str, code: str) -> bool:
         logger.info(f"[SMS] To: {phone} | Code: {code}")
-        print(f"\n{'='*50}")
-        print(f"  📱 短信验证码 (开发模式)")
-        print(f"  手机号: {phone}")
-        print(f"  验证码: {code}")
-        print(f"{'='*50}\n")
+        banner = (
+            f"\n{'='*50}\n"
+            f"  [DEV] SMS Code\n"
+            f"  Phone: {phone}\n"
+            f"  Code:  {code}\n"
+            f"{'='*50}\n"
+        )
+        try:
+            print(banner)
+        except UnicodeEncodeError:
+            print(banner.encode('ascii', errors='replace').decode('ascii'))
         return True
 
 
