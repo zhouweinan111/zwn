@@ -35,7 +35,10 @@ async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
     allowed, reason = await can_send_code(db, req.phone)
     if not allowed:
         raise HTTPException(status_code=429, detail=reason)
-    await send_and_store_code(db, req.phone)
+    code = await send_and_store_code(db, req.phone)
+    from config import SMS_PROVIDER
+    if SMS_PROVIDER == "console":
+        return {"ok": True, "code": code}
     return {"ok": True}
 
 
