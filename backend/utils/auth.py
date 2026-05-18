@@ -17,12 +17,12 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed: str) -> bool:
     """Verify password against PBKDF2 hash."""
     try:
-        _, _, _, rest = hashed.split("$", 3)
-        salt, _ = rest.split("$", 1)
-        expected = hash_password(password)
-        # Re-hash with the same salt to compare
+        parts = hashed.split("$")
+        if len(parts) != 3:
+            return False
+        salt, stored_hash = parts[1], parts[2]
         new_hash = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100000).hex()
-        return hashed.endswith(f"${new_hash}")
+        return new_hash == stored_hash
     except Exception:
         return False
 
