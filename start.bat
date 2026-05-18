@@ -61,5 +61,7 @@ echo   API Docs: http://localhost:8000/docs
 echo   Login:    http://localhost:5173/login
 echo ============================================
 echo.
+echo   SMS Codes: backend\sms_codes.log
+echo.
 echo Services started. Close CMD windows to stop.
 pause
