@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
 from database import get_db
@@ -8,12 +8,15 @@ from services.ai_service import generate_activity_plan
 from services.archive_service import get_class_timeline
 from routers.semesters import get_active_semester_id
 from dependencies import pagination, get_current_user
+from middleware import limiter
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
 
 
 @router.post("/generate")
+@limiter.limit("5/minute")
 async def generate_activity(
+    request: Request,
     data: ActivityRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),

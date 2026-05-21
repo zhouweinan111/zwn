@@ -23,7 +23,7 @@ class Student(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
-    name = Column(String(50), unique=True, nullable=False)  # 学生真实姓名
+    name = Column(String(50), nullable=False)  # 学生姓名，与 user_id 联合唯一（见迁移 44a445741e51）
     gender = Column(String(10), default="")
     role = Column(String(50), default="")
     character_tags = Column(JSON, default=list)

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
 from database import get_db
@@ -8,12 +8,15 @@ from services.ai_service import generate_communication_reply, generate_active_co
 from services.archive_service import get_student_full_profile
 from routers.semesters import get_active_semester_id
 from dependencies import pagination, get_current_user
+from middleware import limiter
 
 router = APIRouter(prefix="/api/communication", tags=["communication"])
 
 
 @router.post("/reply")
+@limiter.limit("10/minute")
 async def generate_reply(
+    request: Request,
     data: CommunicationRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -61,7 +64,9 @@ async def generate_reply(
 
 
 @router.post("/active")
+@limiter.limit("10/minute")
 async def generate_active(
+    request: Request,
     data: ActiveCommunicationRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),

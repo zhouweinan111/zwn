@@ -3,6 +3,7 @@ import asyncio
 import logging
 from typing import Optional
 from openai import AsyncOpenAI, APIStatusError
+from httpx import Timeout
 from config import ZHIPU_API_KEY, AI_MODEL, ZHIPU_BASE_URL
 
 logger = logging.getLogger("ai_service")
@@ -10,17 +11,18 @@ logger = logging.getLogger("ai_service")
 client = AsyncOpenAI(
     api_key=ZHIPU_API_KEY,
     base_url=ZHIPU_BASE_URL,
+    timeout=Timeout(30.0, connect=10.0),
 )
 
-SYSTEM_PROMPT = """你是一位经验丰富、富有爱心的小学班主任AI助手。你的核心能力包括：
+SYSTEM_PROMPT = """你是一位经验丰富的小学班主任AI助手，你的核心原则是：基于真实数据生成内容，不凭空编造。
 
-1. **智慧评语**：基于学生的性格标签、学习特点、兴趣爱好和学期事件记录，生成个性化评语。直接使用学生真实姓名。风格分为：
-   - 温暖鼓励型：语气温暖如师如友，强调成长和进步
-   - 客观描述型：实事求是，条理清晰
-   - 简洁型：简明扼要，抓住重点
-   - 成长导向型：聚焦学生的成长轨迹和潜力，强调进步的过程而非结果
-   - 亲切对话型：用朋友般的亲切语气，像在和学生聊天一样自然
-   - 详细分析型：从多个维度（学业、品德、社交、兴趣）进行全面评价
+1. **智慧评语**：严格基于学生的具体数据（档案标签、学习特点、事件记录）生成个性化评语。每条评价结论必须引用对应的数据或事件。禁止使用"表现优秀""进步明显""态度认真"等无数据支撑的空洞词汇。风格分为：
+   - 温暖鼓励型：用具体事例进行鼓励和肯定
+   - 客观描述型：以事件和数据陈述事实
+   - 简洁型：聚焦2-3个最突出的事例
+   - 成长导向型：用前后事件对比展示成长
+   - 亲切对话型：用聊天口吻复述具体事例
+   - 详细分析型：多维度分析，每个维度都有事件或数据
 
 2. **家校沟通**：基于家长教育风格和近期事件，生成专业、得体的沟通回复。提供2-3种不同策略供教师选择。
 
@@ -29,17 +31,17 @@ SYSTEM_PROMPT = """你是一位经验丰富、富有爱心的小学班主任AI�
 重要原则：
 - 所有输出直接使用学生真实姓名和家长真实称呼
 - 每条AI生成内容末尾标注"（AI辅助生成，请审阅）"
-- 语气专业、温暖、公正
+- 用事实和数据说话，减少主观臆测和泛泛而谈
 - 不做诊断性判断，不替代专业心理评估
 - 输出内容必须完整，不要中途截断"""
 
-RETRIABLE_STATUS = {429, 500, 502, 503, 504}
+RETRIABLE_STATUS = {408, 429, 500, 502, 503, 504}
 MAX_RETRIES = 3
 BACKOFF_BASE = 1.0
 
 
 async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1.0) -> str:
-    """Call AI API with retry logic. Disables thinking mode for GLM to avoid empty output."""
+    """Call AI API with retry + timeout. Disables thinking mode for GLM to avoid empty output."""
     last_error = None
     for attempt in range(MAX_RETRIES):
         try:
@@ -53,9 +55,7 @@ async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1
             choice = response.choices[0]
             content = choice.message.content
 
-            # GLM may return empty content when thinking mode consumes all tokens
             if not content:
-                # Try reasoning_content as fallback
                 reasoning = getattr(choice.message, 'reasoning_content', None)
                 if reasoning:
                     logger.warning("AI returned empty content, using reasoning_content as fallback")
@@ -71,19 +71,30 @@ async def _call_ai(messages: list[dict], max_tokens: int, temperature: float = 1
             last_error = e
             if e.status_code in RETRIABLE_STATUS and attempt < MAX_RETRIES - 1:
                 delay = BACKOFF_BASE * (2 ** attempt)
-                logger.warning(f"AI API {e.status_code} (attempt {attempt + 1}/{MAX_RETRIES}), retrying in {delay}s")
+                logger.warning("AI API %s (attempt %d/%d), retrying in %.1fs",
+                               e.status_code, attempt + 1, MAX_RETRIES, delay)
                 await asyncio.sleep(delay)
                 continue
-            logger.error(f"AI API error: status={e.status_code}, body={e.body}")
+            logger.error("AI API error: status=%s, body=%s", e.status_code, e.body)
             raise RuntimeError(f"AI服务暂时不可用（{e.status_code}），请稍后重试") from e
+        except TimeoutError as e:
+            last_error = e
+            if attempt < MAX_RETRIES - 1:
+                delay = BACKOFF_BASE * (2 ** attempt)
+                logger.warning("AI timeout (attempt %d/%d), retrying in %.1fs",
+                               attempt + 1, MAX_RETRIES, delay)
+                await asyncio.sleep(delay)
+                continue
+            raise RuntimeError("AI服务响应超时，请稍后重试") from e
         except Exception as e:
             last_error = e
             if attempt < MAX_RETRIES - 1:
                 delay = BACKOFF_BASE * (2 ** attempt)
-                logger.warning(f"AI call failed (attempt {attempt + 1}/{MAX_RETRIES}): {e}, retrying in {delay}s")
+                logger.warning("AI call failed (attempt %d/%d): %s, retrying in %.1fs",
+                               attempt + 1, MAX_RETRIES, e, delay)
                 await asyncio.sleep(delay)
                 continue
-            logger.error(f"AI call failed after {MAX_RETRIES} attempts: {e}")
+            logger.error("AI call failed after %d attempts: %s", MAX_RETRIES, e)
             raise RuntimeError("AI服务暂时不可用，请稍后重试") from e
     raise RuntimeError("AI服务暂时不可用，请稍后重试") from last_error
 
@@ -94,58 +105,106 @@ async def generate_comment(
     style: str = "温暖鼓励型",
     custom_instruction: Optional[str] = None
 ) -> str:
-    """Generate a personalized comment for a student."""
-    # Separate events by nature for better context
+    """Generate a data-driven personalized comment for a student."""
+    # Separate events by nature with dates for concrete reference
     highlights = [e for e in events if e.get('event_nature') in ('亮点',)]
     concerns = [e for e in events if e.get('event_nature') in ('需关注',)]
     disputes = [e for e in events if e.get('event_nature') in ('纠纷调解',)]
     discipline = [e for e in events if e.get('event_nature') in ('纪律管理',)]
 
+    def fmt(e):
+        desc = e.get('description', '')
+        date_str = e.get('created_at', '')[:10] if e.get('created_at') else ''
+        return f"- {date_str} {desc}".strip()
+
     events_text = ""
     if highlights:
-        events_text += "\n【亮点事件】\n" + "\n".join(f"- {e.get('description', '')}" for e in highlights[-5:])
+        events_text += "\n【亮点事件】\n" + "\n".join(fmt(e) for e in highlights[-8:])
     if concerns:
-        events_text += "\n【需关注事件】\n" + "\n".join(f"- {e.get('description', '')}" for e in concerns[-5:])
+        events_text += "\n【需关注事件】\n" + "\n".join(fmt(e) for e in concerns[-8:])
     if disputes:
-        events_text += "\n【纠纷调解记录】\n" + "\n".join(f"- {e.get('description', '')}" for e in disputes[-3:])
+        events_text += "\n【纠纷调解记录】\n" + "\n".join(fmt(e) for e in disputes[-5:])
     if discipline:
-        events_text += "\n【纪律行为记录】\n" + "\n".join(f"- {e.get('description', '')}" for e in discipline[-3:])
+        events_text += "\n【纪律行为记录】\n" + "\n".join(fmt(e) for e in discipline[-5:])
     if not events_text:
         events_text = "暂无近期事件记录"
 
-    profile_text = json.dumps(student_profile, ensure_ascii=False, indent=2)
+    # Extract key data points for the prompt
+    name = student_profile.get('name', '学生')
+    gender = student_profile.get('gender', '')
+    role = student_profile.get('role', '')
+    character_tags = student_profile.get('character_tags', [])
+    interests = student_profile.get('interests', [])
+    social_tags = student_profile.get('social_tags', [])
+    learning = student_profile.get('learning_profile', {})
+    behavior_notes = student_profile.get('behavior_notes', '')
+    special_needs = student_profile.get('special_needs', '')
+
+    # Build structured data summary instead of raw JSON dump
+    profile_parts = [f"姓名：{name}"]
+    if gender:
+        profile_parts.append(f"性别：{gender}")
+    if role:
+        profile_parts.append(f"班级角色：{role}")
+    if character_tags:
+        profile_parts.append(f"性格特点：{'、'.join(character_tags)}")
+    if interests:
+        profile_parts.append(f"兴趣爱好：{'、'.join(interests)}")
+    if social_tags:
+        profile_parts.append(f"社交特点：{'、'.join(social_tags)}")
+    if learning:
+        items = [f"{k}：{v}" for k, v in learning.items()]
+        profile_parts.append(f"学习情况：{'；'.join(items)}")
+    if behavior_notes:
+        profile_parts.append(f"行为关注点：{behavior_notes}")
+    if special_needs:
+        profile_parts.append(f"特殊需求：{special_needs}")
+    profile_text = "\n".join(profile_parts)
 
     style_descriptions = {
-        "温暖鼓励型": "语气温暖如师如友，强调成长和进步，多用肯定和鼓励的语句",
-        "客观描述型": "实事求是，条理清晰，从学业、品德、社交等维度客观描述",
-        "简洁型": "简明扼要，抓住最核心的特点和事件，言简意赅",
-        "成长导向型": "聚焦学生的成长轨迹和潜力，对比过去和现在的进步，展望未来发展",
-        "亲切对话型": "用朋友般的亲切语气，像在和学生面对面聊天一样自然流畅",
-        "详细分析型": "从学业、品德、社交、兴趣等多个维度进行全面细致的评价",
+        "温暖鼓励型": "语气温暖肯定，以具体事例为依据进行鼓励，不说泛泛的赞美",
+        "客观描述型": "实事求是陈述学业、品德、社交各维度的具体表现，用事件说话",
+        "简洁型": "聚焦2-3个最突出的事例和特点，言简意赅直达要点",
+        "成长导向型": "对比过去和现在的具体变化，用事件证据说明成长轨迹",
+        "亲切对话型": "像和学生面对面聊天，用具体事例自然交流，不空泛",
+        "详细分析型": "从学业、品德、社交、兴趣维度逐一分析，每个维度引用具体事件",
     }
 
-    user_prompt = f"""请为以下学生生成一份{style}的学期评语。
+    user_prompt = f"""请基于以下真实数据，为 {name} 生成一份{style}的学期评语。
 
-风格说明：{style_descriptions.get(style, '温暖鼓励型')}
+【核心原则】
+- 评语必须基于下方提供的具体数据，禁止编造数据中不存在的事例
+- 严禁使用"表现优秀""进步明显""态度认真"等空洞词汇，除非有具体事件支撑
+- 每一条评价结论后，必须引用对应的事件或数据
+- 不要使用"老师相信你""未来会更好"等模板化结尾，用具体期望代替
 
-【学生画像（静态标签）】
+【风格要求】
+{style_descriptions.get(style, '温暖鼓励型')}
+
+【学生档案数据】
 {profile_text}
 
-【本学期事件记录（动态数据）】
 {events_text}
 
-【生成要求】
-1. 直接使用学生的真实姓名（已在上方提供）
-2. 深度结合学生的性格标签、学习特点、兴趣爱好来个性化评语内容
-3. 亮点事件务必在评语中具体提及并给予肯定
-4. 需关注的事件要温和地提出期望，强调进步的可能性
-5. 纠纷调解中的积极表现（如学会道歉、主动和解）要特别肯定
-6. 评语必须有头有尾，完整结束，不要截断
-7. 评语长度：温暖鼓励型/客观描述型/成长导向型200-400字，简洁型100-200字，亲切对话型/详细分析型300-500字
-8. 末尾务必标注"（AI辅助生成，请审阅）"
-{f"9. 额外要求：{custom_instruction}" if custom_instruction else ""}
+【输出结构】
+请按以下结构组织评语，每个部分必须有数据或事件支撑：
 
-请直接输出评语内容，不需要标题或前缀。"""
+1. 学业表现（引用学习情况数据 + 相关事件）
+2. 品德与行为（引用性格标签 + 行为关注点 + 事件）
+3. 社交与人际（引用社交特点 + 相关事件）
+4. 兴趣与特长（引用兴趣爱好 + 相关事件）
+5. 成长建议（基于需关注事件和薄弱项提出具体、可操作的建议）
+
+【约束条件】
+- 亮点事件必须在评语中指名道姓地提及（如"在六一的活动中表现突出"）
+- 需关注事件要温和描述事实，然后提出具体的改进方向
+- 纠纷/纪律事件如无积极表现则如实简要提及，不要强行正面化
+- 性格标签和兴趣至少引用2-3个融入评语
+- 评语总长度：温暖鼓励型/客观描述型/成长导向型 200-400字，简洁型 100-200字，亲切对话型/详细分析型 300-500字
+- 末尾标注"（AI辅助生成，请审阅）"
+{f"- 额外要求：{custom_instruction}" if custom_instruction else ""}
+
+请直接输出评语，不要添加标题或前缀。"""
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},

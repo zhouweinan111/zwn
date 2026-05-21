@@ -1,0 +1,99 @@
+# ── 瀛怀朝夕 Production Stack ──
+# Start: docker compose --env-file .env.production up -d
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-class_ai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-class_ai_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-class_ai}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-class_ai} -d ${POSTGRES_DB:-class_ai}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - internal
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-class_ai}:${POSTGRES_PASSWORD:-class_ai_secret}@db:5432/${POSTGRES_DB:-class_ai}
+      SYNC_DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-class_ai}:${POSTGRES_PASSWORD:-class_ai_secret}@db:5432/${POSTGRES_DB:-class_ai}
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://your-domain.com}
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY}
+      AI_MODEL: ${AI_MODEL:-glm-4-flash}
+      JWT_SECRET: ${JWT_SECRET}
+      LOG_JSON: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    command: ["arq", "worker.WorkerSettings"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-class_ai}:${POSTGRES_PASSWORD:-class_ai_secret}@db:5432/${POSTGRES_DB:-class_ai}
+      REDIS_URL: redis://redis:6379
+      ZHIPU_API_KEY: ${ZHIPU_API_KEY}
+      AI_MODEL: ${AI_MODEL:-glm-4-flash}
+      JWT_SECRET: ${JWT_SECRET}
+      LOG_JSON: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+    deploy:
+      replicas: 2
+
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - api
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  internal:
+    driver: bridge
