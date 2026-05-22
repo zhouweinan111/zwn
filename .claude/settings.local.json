@@ -63,7 +63,23 @@
       "Bash(awk '{print $5}')",
       "Bash(xargs -I{} taskkill //PID {} //F)",
       "Bash(python -u scripts/generate_test_data.py)",
-      "Bash(python:*)"
+      "Bash(python:*)",
+      "Skill(design-consultation)",
+      "Bash(DATABASE_URL=\"sqlite+aiosqlite:///./class_ai.db\" alembic revision --autogenerate -m \"initial\")",
+      "Bash(mv class_ai.db class_ai.db.bak)",
+      "Bash(rm -f alembic/versions/a0afe0b5d894_initial.py)",
+      "Bash(rm -f class_ai.db)",
+      "Bash(mv class_ai.db.bak class_ai.db)",
+      "Bash(dir /s /b /a:-d \"D:\\\\aidata\\\\pj2\\\\frontend\\\\src\\\\components\")",
+      "Bash(dir /s /b /a:-d \"D:\\\\aidata\\\\pj2\\\\frontend\\\\src\\\\types\")",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(alembic stamp:*)",
+      "Bash(alembic upgrade:*)",
+      "Bash(alembic current:*)",
+      "Bash(find D:/aidata/pj2/backend -name \"__pycache__\" -type d -exec rm -rf {} +)",
+      "Bash(find D:/aidata/pj2/backend -name \"*.pyc\" -delete)",
+      "Bash(cmd:*)"
     ]
   }
 }
