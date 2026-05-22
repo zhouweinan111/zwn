@@ -6,7 +6,7 @@ import { useConfirm } from '../components/ConfirmProvider';
 import { useSemester } from '../contexts/SemesterContext';
 
 export default function ObservationPage() {
-  useConfirm();
+  const { showAlert } = useConfirm();
   const { semesterId } = useSemester();
   const [tab, setTab] = useState<'analyze' | 'overview'>('overview');
   const [students, setStudents] = useState<Student[]>([]);
@@ -38,9 +38,9 @@ export default function ObservationPage() {
       </div>
 
       {tab === 'overview' ? (
-        <OverviewPanel semesterId={semesterId} />
+        <OverviewPanel students={students} semesterId={semesterId} />
       ) : (
-        <AnalyzePanel students={students} />
+        <AnalyzePanel students={students} showAlert={showAlert} />
       )}
     </div>
   );
@@ -48,7 +48,7 @@ export default function ObservationPage() {
 
 /* ============ Overview Panel ============ */
 
-function OverviewPanel({ semesterId }: { semesterId: number | null }) {
+function OverviewPanel({ students, semesterId }: { students: Student[]; semesterId: number | null }) {
   const [overview, setOverview] = useState<Array<{
     student_id: number; name: string; concern_count: number;
     character_tags: string[]; behavior_notes: string;
@@ -112,7 +112,7 @@ function OverviewPanel({ semesterId }: { semesterId: number | null }) {
 
 /* ============ Analyze Panel ============ */
 
-function AnalyzePanel({ students }: { students: Student[] }) {
+function AnalyzePanel({ students, showAlert }: { students: Student[]; showAlert: (msg: string) => void }) {
   const [studentId, setStudentId] = useState<number | null>(null);
   const [observationType, setObservationType] = useState('');
   const [description, setDescription] = useState('');

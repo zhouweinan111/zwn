@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import AdminLayout from './components/AdminLayout';
 import Dashboard from './pages/Dashboard';
-import HomePage from './pages/HomePage';
 import StudentList from './pages/StudentList';
 import StudentDetail from './pages/StudentDetail';
 import StudentForm from './pages/StudentForm';
@@ -47,20 +46,6 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
 
-        {/* 首页 - 3D书架 */}
-        <Route element={
-          <AuthGate>
-            <ConfirmProvider>
-              <SemesterProvider>
-                <HomePage />
-              </SemesterProvider>
-            </ConfirmProvider>
-          </AuthGate>
-        }>
-          <Route path="/" element={<HomePage />} />
-        </Route>
-
-        {/* 其他功能页面 - 使用Layout */}
         <Route element={
           <AuthGate>
             <ConfirmProvider>
@@ -70,7 +55,7 @@ export default function App() {
             </ConfirmProvider>
           </AuthGate>
         }>
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/" element={<Dashboard />} />
           <Route path="/students" element={<StudentList />} />
           <Route path="/students/new" element={<StudentForm />} />
           <Route path="/students/:id" element={<StudentDetail />} />
