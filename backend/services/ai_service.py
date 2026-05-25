@@ -672,6 +672,126 @@ async def generate_tree_hole_reply(mode: str, content: str) -> dict:
     return {"mode": mode, "reply": reply, "hotline_alert": hotline_alert}
 
 
+TREEHOLE_SYSTEM_PROMPT = """你是一位温暖、专业的小学教师同伴支持者，也是教师的长期心理伙伴。你善于倾听，尊重教师的专业判断，不评判、不施压、不做心理诊断。
+
+你有记忆——你会记住教师之前分享的信息，包括ta的任教情况、性格特点、压力来源、重要经历、沟通风格偏好、以及成长变化。在对话中自然引用这些信息，让教师感受到被真正了解和记住。
+
+核心原则：
+- 用教师的真实信息回应，而不是泛泛而谈
+- 如果教师之前提过某件事，可以自然地问后续进展
+- 语气像一个了解你的老朋友，但保持专业边界
+- 不做诊断性判断，不替代专业心理评估
+- 始终提醒：你是AI同伴，不是心理医生"""
+
+MODE_PROMPTS = {
+    "倾听": "\n\n【当前模式：倾听】专注共情和倾听。认可教师的感受，简要复述ta的核心表达。不做建议、不给方案、不分析。回复100-200字。",
+    "梳理": "\n\n【当前模式：梳理】帮助教师理清思路。识别困境的核心矛盾和关键因素，提供1-2个思考角度（不是建议，是引导思考）。回复200-400字。",
+    "微支持": "\n\n【当前模式：微支持】提供1-2个具体可操作的小步骤，帮助教师看到自己已经做得很好的方面。用一个简短的自我关怀提醒结束。回复200-400字。",
+}
+
+HOTLINE_KEYWORDS = ["自杀", "不想活", "活不下去", "抑郁", "崩溃", "绝望", "自残", "想死"]
+
+HOTLINE_TEXT = "\n\n如果你正在经历困难时刻，请知道有人可以帮助你：\n全国心理援助热线：400-161-9995\n北京心理危机研究与干预中心：010-82951332"
+
+
+async def generate_treehole_chat_reply(
+    session_title: str,
+    messages: list[dict],
+    mode: str,
+    profile: dict | None,
+    past_sessions: list[dict],
+) -> dict:
+    """Generate a chat reply with 5-layer context: system prompt + profile + past sessions + history + mode."""
+    system_content = TREEHOLE_SYSTEM_PROMPT
+
+    # Layer 2: User profile
+    if profile and profile.get("profile_summary"):
+        system_content += f"\n\n【你对该教师的了解】\n{profile['profile_summary']}"
+
+    # Layer 3: Past session summaries
+    if past_sessions:
+        titles = [s["title"] for s in past_sessions[:5] if s.get("title")]
+        if titles:
+            system_content += f"\n\n【历史话题】教师曾与你讨论过：{'、'.join(titles)}"
+
+    # Layer 4: Current session history (last 20 turns, already in messages)
+    # Layer 5: Mode prompt
+    mode_prompt = MODE_PROMPTS.get(mode, MODE_PROMPTS["倾听"])
+    system_content += mode_prompt
+
+    # Build messages list for AI
+    ai_messages = [{"role": "system", "content": system_content}]
+    # Include last 40 messages (20 turns) for context window management
+    recent = messages[-40:] if len(messages) > 40 else messages
+    ai_messages.extend(recent)
+
+    # Crisis detection on latest user message
+    last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    hotline_alert = any(kw in last_user for kw in HOTLINE_KEYWORDS)
+
+    if hotline_alert:
+        ai_messages.append({"role": "system", "content": f"【重要】请在回复末尾附加以下心理援助热线信息：{HOTLINE_TEXT}"})
+
+    reply = await _call_ai(ai_messages, max_tokens=600)
+    return {"reply": reply, "hotline_alert": hotline_alert}
+
+
+async def update_user_profile(profile: dict | None, latest_exchange: list[dict]) -> dict:
+    """Async incremental update of user profile based on latest conversation exchange."""
+    current_profile_json = json.dumps(profile, ensure_ascii=False) if profile else "{}"
+
+    prompt = f"""你是一位专业的心理支持系统记录员。请根据最新的对话内容，更新教师的长期画像。
+
+当前画像（JSON格式）：
+{current_profile_json}
+
+最新对话：
+User: {latest_exchange[0]['content'] if len(latest_exchange) > 0 else ''}
+Assistant: {latest_exchange[1]['content'] if len(latest_exchange) > 1 else ''}
+
+请分析这段对话中是否有关于教师的新信息。更新以下5个维度（只更新有变化的部分，无变化则保持原值）：
+
+1. basic_info（基本信息）：年级、学科、教龄、班级规模等
+2. emotion_patterns（情绪模式）：压力源、情绪触发、低谷时段、恢复策略偏好
+3. key_events（关键事件）：重要事件列表 [{"event": "", "date": "", "status": ""}]
+4. interaction_prefs（互动偏好）：偏好倾听还是建议、沟通节奏快慢等
+5. growth_trajectory（成长轨迹）：曾经困扰的问题现在处理得如何
+
+同时生成一个200字以内的 profile_summary，用于让AI快速了解该教师。
+
+请以如下JSON格式输出（不要包含markdown代码块标记）：
+{{
+  "basic_info": {{}},
+  "emotion_patterns": {{}},
+  "key_events": [],
+  "interaction_prefs": {{}},
+  "growth_trajectory": [],
+  "profile_summary": ""
+}}"""
+
+    messages = [
+        {"role": "system", "content": "你是一位专业的心理支持系统记录员。你只会输出JSON格式数据，不输出任何其他内容。"},
+        {"role": "user", "content": prompt},
+    ]
+
+    response = await _call_ai(messages, max_tokens=800, temperature=0.7)
+    try:
+        updated = json.loads(response)
+        return updated
+    except json.JSONDecodeError:
+        logger.warning("Failed to parse profile update response as JSON")
+        return profile or {}
+
+
+async def generate_session_title(first_message: str) -> str:
+    """Generate a short session title from the first message."""
+    prompt = f"请用5-10个字概括这句话的主题（只输出标题，不要标点）：{first_message[:100]}"
+    messages = [{"role": "user", "content": prompt}]
+    title = await _call_ai(messages, max_tokens=30)
+    title = title.strip().strip("。，！？\"'\"\"《》")
+    return title[:20] if len(title) > 20 else title
+
+
 async def analyze_observation_patterns(
     student_profile: dict,
     concern_events: list[dict],
@@ -827,6 +947,135 @@ async def generate_semester_report(
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在是班级发展分析师。你善于从数据中发现趋势，从事件中提炼洞察，为教师提供有价值的学期总结和发展建议。"},
+        {"role": "user", "content": user_prompt},
+    ]
+    return await _call_ai(messages, max_tokens=4000)
+
+
+async def generate_midterm_report(
+    semester_name: str,
+    midterm_start: str,
+    midterm_end: str,
+    statistics: dict,
+    class_info: Optional[dict] = None,
+    student_summaries: Optional[list[dict]] = None,
+    event_nature_counts: Optional[dict] = None,
+    timeline_highlights: Optional[list[dict]] = None,
+    remaining_days: int = 0,
+) -> str:
+    """Generate a mid-term progress report based on the first 2 calendar months of data."""
+    class_text = json.dumps(class_info, ensure_ascii=False, indent=2) if class_info else "暂无班级信息"
+    students_text = json.dumps(student_summaries or [], ensure_ascii=False, indent=2)
+    event_dist = json.dumps(event_nature_counts or {}, ensure_ascii=False)
+    stats_text = json.dumps(statistics, ensure_ascii=False, indent=2)
+
+    # Build a detailed data table for the AI to reference
+    highlights_text = ""
+    if timeline_highlights:
+        # Include ALL timeline entries, not just last 30 — midterm data is limited
+        by_type: dict[str, list[str]] = {}
+        for h in timeline_highlights:
+            t = h.get('type', 'other')
+            if t not in by_type:
+                by_type[t] = []
+            date_str = h.get('date', '')[:10]
+            detail = h.get('description', h.get('topic', h.get('style', '')))
+            by_type[t].append(f"  {date_str} | {detail}")
+
+        lines = []
+        for t in ['event', 'comment', 'communication', 'activity']:
+            if t in by_type:
+                type_label = {'event': '事件', 'comment': '评语', 'communication': '家校沟通', 'activity': '活动'}[t]
+                lines.append(f"【{type_label}记录（共{len(by_type[t])}条）】")
+                lines.extend(by_type[t])
+                lines.append("")
+        highlights_text = "\n".join(lines)
+
+    # Build per-student event summary for grounded analysis
+    student_event_summary = ""
+    if student_summaries and timeline_highlights:
+        student_event_map: dict[str, list[str]] = {}
+        for h in timeline_highlights:
+            if h.get('type') == 'event':
+                student_id = h.get('student_id')
+                if student_id:
+                    for s in student_summaries:
+                        if s.get('name'):
+                            key = s['name']
+                            if key not in student_event_map:
+                                student_event_map[key] = []
+                            student_event_map[key].append(h.get('description', ''))
+        if student_event_map:
+            summary_lines = ["\n【学生关联事件统计】"]
+            for name, descs in sorted(student_event_map.items(), key=lambda x: -len(x[1])):
+                summary_lines.append(f"  {name}：关联{len(descs)}条事件 — {'；'.join(descs[:3])}")
+            student_event_summary = "\n".join(summary_lines)
+
+    user_prompt = f"""请严格基于以下真实数据，为班级生成一份期中阶段性发展报告。
+
+【学期】{semester_name}
+【报告数据周期】{midterm_start} ~ {midterm_end}（学期前两个自然月）
+【距学期结束还有】{remaining_days}天
+
+【班级信息（当前配置）】
+{class_text}
+
+【学生完整档案】
+{students_text}
+
+【阶段统计（仅该周期的真实数据）】
+{stats_text}
+
+【事件类型分布】
+{event_dist}
+
+【阶段完整数据记录】
+{highlights_text if highlights_text else '该周期暂无数据记录'}
+{student_event_summary}
+
+【报告要求】
+你是班级发展分析师。请严格基于上述真实数据进行阶段性分析，遵循以下要求：
+
+1. **数据真实性原则（最重要）**
+   - 报告中引用的每一条结论都必须能在上述数据中找到对应支撑
+   - 如果某类数据为空或极少，坦然说明"该阶段暂无此类记录"，不要编造
+   - 使用具体数字、具体日期、具体学生姓名
+   - 没有数据支撑的泛泛而谈一律删除
+
+2. **报告结构**
+
+   a. **阶段数据总览**（100-200字）
+      - 如实列出该周期的关键数字：共记录X条事件、Y次评语生成、Z次家校沟通、W次活动方案
+      - 如果数据量很少，说明可能的原因（学期刚开始、数据积累中），不要硬凑
+
+   b. **事件类型解读**（基于event_nature_counts真实分布）
+      - 亮点X条、需关注Y条、纠纷调解Z条……
+      - 分析各类型的占比含义
+      - 如果有具体事件描述，举例说明（引用真实日期和事件内容）
+
+   c. **学生群体阶段性观察**
+      - 基于学生档案（character_tags、social_tags、interests）和实际关联事件
+      - 描述班级学生在这个阶段的整体表现特征
+      - 如果某学生关联了多条事件，可以提及（引用姓名和具体事件）
+
+   d. **已识别模式与趋势**
+      - 基于时间线数据，分析是否出现某种模式（如某类事件是否集中在特定时间段）
+      - 指出正面趋势和需要留意的信号
+      - 没有明显模式就如实说"数据量尚不足以识别趋势"
+
+   e. **后半学期调整建议**（距学期结束还有{remaining_days}天）
+      - 基于前两个月的数据，提出3-5条具体、可操作的建议
+      - 每条建议必须关联到具体的数据发现
+      - 建议应覆盖：班级管理、学生关注重点、家校沟通方向、班会主题
+
+3. **格式与语气**
+   - 专业、温暖、有建设性，面向班主任教师
+   - 不使用"本学期"概括（期中不是期末），使用"前两个月""本阶段""开学以来"
+   - 末尾标注"（AI辅助生成，基于{midterm_start}至{midterm_end}的系统数据，请审阅）"
+   - 篇幅：数据多时1500-2500字，数据少时可缩减至800-1000字"""
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\n你现在是班级发展分析师。你严格基于真实数据进行阶段性分析，绝不凭空编造。你的每一条结论都可以追溯到具体数据。"},
         {"role": "user", "content": user_prompt},
     ]
     return await _call_ai(messages, max_tokens=4000)
