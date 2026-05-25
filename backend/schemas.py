@@ -212,16 +212,53 @@ class DisciplineResponse(BaseModel):
     parent_notification: Optional[str] = None  # 家长通报文本
 
 
-# --- Teacher Emotional Tree Hole ---
-class TreeHoleRequest(BaseModel):
-    mode: str  # 倾听 / 梳理 / 微支持
-    content: str = ""  # teacher's message
+# --- Teacher Emotional Tree Hole (Chat) ---
+class TreeHoleChatRequest(BaseModel):
+    mode: str = "倾听"  # 倾听 / 梳理 / 微支持
+    content: str
 
 
-class TreeHoleResponse(BaseModel):
-    mode: str
-    reply: str
+class TreeHoleSessionCreate(BaseModel):
+    first_message: str = ""
+
+
+class TreeHoleSessionOut(BaseModel):
+    id: str
+    title: str
+    current_mode: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TreeHoleMessageOut(BaseModel):
+    id: str
+    session_id: str
+    role: str
+    content: str
+    mode: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class TreeHoleChatResponse(BaseModel):
+    message: TreeHoleMessageOut
     hotline_alert: bool = False
+
+
+class TreeHoleProfileOut(BaseModel):
+    basic_info: dict
+    emotion_patterns: dict
+    key_events: list
+    interaction_prefs: dict
+    growth_trajectory: list
+    profile_summary: str
+    last_updated: datetime | None = None
+
+    model_config = {"from_attributes": True}
 
 
 # --- Psychological Observation ---
