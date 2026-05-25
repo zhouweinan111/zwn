@@ -103,8 +103,6 @@ export const EVENT_TYPES: Record<string, string> = {
   '家长': '家长沟通事件',
   '班级': '班级集体事件',
   '活动': '活动事件',
-  '纠纷': '矛盾纠纷事件',
-  '纪律': '纪律行为事件',
 };
 
 export const COMMENT_STYLES = ['温暖鼓励型', '客观描述型', '简洁型', '成长导向型', '亲切对话型', '详细分析型'];
@@ -136,6 +134,24 @@ export interface Semester {
 
 export interface SemesterReport {
   semester: { id: number; name: string; start_date: string; end_date: string };
+  statistics: {
+    total_events: number;
+    event_nature_counts: Record<string, number>;
+    total_comments: number;
+    total_communications: number;
+    total_activities: number;
+    student_count: number;
+    most_active_student_ids: number[];
+  };
+  timeline: Array<{ type: string; date: string; [key: string]: unknown }>;
+  ai_analysis: string | null;
+}
+
+export interface MidtermReport {
+  semester: { id: number; name: string; start_date: string; end_date: string };
+  midterm_start: string;
+  midterm_end: string;
+  remaining_days: number;
   statistics: {
     total_events: number;
     event_nature_counts: Record<string, number>;
@@ -237,4 +253,38 @@ export interface AdminStats {
   total_users: number;
   active_today: number;
   new_this_month: number;
+}
+
+// Tree Hole Chat
+export interface TreeHoleSession {
+  id: string;
+  title: string;
+  current_mode: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TreeHoleMessage {
+  id: string;
+  session_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  mode?: string | null;
+  created_at: string;
+}
+
+export interface TreeHoleChatResponse {
+  message: TreeHoleMessage;
+  hotline_alert: boolean;
+}
+
+export interface TreeHoleProfile {
+  basic_info: Record<string, unknown>;
+  emotion_patterns: Record<string, unknown>;
+  key_events: Array<{ event: string; date?: string; status?: string }>;
+  interaction_prefs: Record<string, unknown>;
+  growth_trajectory: Array<Record<string, unknown>>;
+  profile_summary: string;
+  last_updated: string | null;
 }
