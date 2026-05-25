@@ -1,8 +1,9 @@
 import type {
   Student, Parent, ClassInfo, Event, StudentProfile,
   TimelineItem, CommunicationStrategy, KnowledgeBase,
-  ImportResult, Semester, SemesterReport,
-  UserInfo, AdminUsersResponse, AdminStats
+  ImportResult, Semester, SemesterReport, MidtermReport,
+  UserInfo, AdminUsersResponse, AdminStats,
+  TreeHoleSession, TreeHoleMessage, TreeHoleChatResponse, TreeHoleProfile,
 } from '../types';
 
 const BASE = '/api';
@@ -229,10 +230,26 @@ export const importApi = {
   },
 };
 
-// Tree Hole
+// Tree Hole Chat
 export const treeholeApi = {
-  post: (data: { mode: string; content: string }) =>
-    request<{ mode: string; reply: string; hotline_alert: boolean }>('/treehole/', { method: 'POST', body: JSON.stringify(data) }),
+  listSessions: () =>
+    request<TreeHoleSession[]>('/treehole/sessions'),
+  createSession: (firstMessage?: string) =>
+    request<{ id: string; title: string; current_mode: string; created_at: string }>(
+      '/treehole/sessions',
+      { method: 'POST', body: JSON.stringify({ first_message: firstMessage || '' }) }
+    ),
+  getSession: (id: string) =>
+    request<{ session: TreeHoleSession; messages: TreeHoleMessage[] }>(`/treehole/sessions/${id}`),
+  sendMessage: (sessionId: string, data: { mode: string; content: string }) =>
+    request<TreeHoleChatResponse>(`/treehole/sessions/${sessionId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteSession: (id: string) =>
+    request<{ ok: boolean }>(`/treehole/sessions/${id}`, { method: 'DELETE' }),
+  getProfile: () =>
+    request<TreeHoleProfile>('/treehole/profile'),
 };
 
 // Observations
@@ -289,6 +306,8 @@ export const semestersApi = {
     request<Semester>(`/semesters/${id}/activate`, { method: 'POST' }),
   getReport: (id: number, ai?: boolean) =>
     request<SemesterReport>(`/semesters/${id}/report${ai ? '?ai=true' : ''}`),
+  getMidtermReport: (id: number, ai?: boolean) =>
+    request<MidtermReport>(`/semesters/${id}/midterm-report${ai ? `?ai=${ai}` : ''}`),
   exportWord: (id: number) => {
     window.open(`/api/semesters/${id}/export-word`, '_blank');
   },
