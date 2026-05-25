@@ -12,6 +12,8 @@ export default function TreeHole() {
   const [sending, setSending] = useState(false);
   const [hotlineAlert, setHotlineAlert] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -21,16 +23,21 @@ export default function TreeHole() {
 
   // Load sessions on mount
   useEffect(() => {
-    treeholeApi.listSessions().then(setSessions).catch(console.error);
+    setLoadingSessions(true);
+    treeholeApi.listSessions()
+      .then(setSessions)
+      .catch(console.error)
+      .finally(() => setLoadingSessions(false));
   }, []);
 
   // Load messages when active session changes
   useEffect(() => {
     if (!activeSessionId) return;
+    setLoadingMessages(true);
     treeholeApi.getSession(activeSessionId).then((data) => {
       setMessages(data.messages);
       setCurrentMode(data.session.current_mode);
-    }).catch(console.error);
+    }).catch(console.error).finally(() => setLoadingMessages(false));
   }, [activeSessionId]);
 
   useEffect(() => { scrollToBottom(); }, [messages, scrollToBottom]);
@@ -103,7 +110,11 @@ export default function TreeHole() {
 
     try {
       const data = await treeholeApi.sendMessage(sid, { mode: currentMode, content: optimisticMsg.content });
-      setMessages((prev) => [...prev, data.message]);
+      // Replace optimistic temp message with confirmed server-side ID, then append AI reply
+      setMessages((prev) => prev.map(m => m.id === optimisticMsg.id
+        ? { ...m, id: `sent-${Date.now()}` }
+        : m
+      ).concat(data.message));
       setHotlineAlert(data.hotline_alert);
       // Refresh session list to update title/timestamp
       const updated = await treeholeApi.listSessions();
@@ -142,34 +153,38 @@ export default function TreeHole() {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              onClick={() => handleSelectSession(s.id)}
-              className={`px-4 py-3 cursor-pointer border-l-3 transition-colors ${
-                activeSessionId === s.id
-                  ? 'border-l-[#2C3E50] bg-[#F5F4F0]'
-                  : 'border-l-transparent hover:bg-[#F5F4F0]'
-              }`}
-            >
-              <div className="flex justify-between items-start">
-                <div className="text-sm font-medium text-[#3D3832] truncate flex-1">
-                  {s.title || '新对话'}
-                </div>
-                <button
-                  onClick={(e) => handleDeleteSession(s.id, e)}
-                  className="text-[#B0A89E] hover:text-[#C0392B] text-xs ml-2 flex-shrink-0"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="text-xs text-[#B0A89E] mt-1">
-                {new Date(s.updated_at).toLocaleDateString('zh-CN')} · {s.message_count} 条消息
-              </div>
-            </div>
-          ))}
-          {sessions.length === 0 && (
+          {loadingSessions ? (
+            <div className="p-4 text-sm text-[#B0A89E] text-center">加载中...</div>
+          ) : sessions.length === 0 ? (
             <div className="p-4 text-sm text-[#B0A89E] text-center">暂无对话</div>
+          ) : (
+            sessions.map((s) => (
+              <div
+                key={s.id}
+                onClick={() => handleSelectSession(s.id)}
+                className={`px-4 py-3 cursor-pointer border-l-3 transition-colors ${
+                  activeSessionId === s.id
+                    ? 'border-l-[#2C3E50] bg-[#F5F4F0]'
+                    : 'border-l-transparent hover:bg-[#F5F4F0]'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <div className="text-sm font-medium text-[#3D3832] truncate flex-1">
+                    {s.title || '新对话'}
+                  </div>
+                  <button
+                    onClick={(e) => handleDeleteSession(s.id, e)}
+                    className="text-[#B0A89E] hover:text-[#C0392B] text-xs ml-2 flex-shrink-0"
+                    aria-label="删除会话"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="text-xs text-[#B0A89E] mt-1">
+                  {new Date(s.updated_at).toLocaleDateString('zh-CN')} · {s.message_count} 条消息
+                </div>
+              </div>
+            ))
           )}
         </div>
       </div>
@@ -182,6 +197,7 @@ export default function TreeHole() {
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="text-[#546E7A] hover:text-[#2C3E50] mr-2 text-lg"
             title={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+            aria-label={sidebarOpen ? '收起侧栏' : '展开侧栏'}
           >
             {sidebarOpen ? '◁' : '▷'}
           </button>
@@ -203,7 +219,11 @@ export default function TreeHole() {
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-          {messages.length === 0 && (
+          {loadingMessages ? (
+            <div className="flex items-center justify-center h-full">
+              <div className="text-[#B0A89E] text-sm">加载中...</div>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center text-[#B0A89E]">
                 <div className="text-4xl mb-3">🌳</div>
@@ -211,27 +231,28 @@ export default function TreeHole() {
                 <div className="text-sm mt-1">在这里，你可以安全地表达任何感受</div>
               </div>
             </div>
-          )}
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
+          ) : (
+            messages.map((m) => (
               <div
-                className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                  m.role === 'user'
-                    ? 'bg-[#2C3E50] text-white rounded-br-md'
-                    : 'bg-white text-[#3D3832] rounded-bl-md border border-[#E8E4DF]'
-                }`}
+                key={m.id}
+                className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                <div className="whitespace-pre-wrap">{m.content}</div>
-                <div className={`text-xs mt-1 ${m.role === 'user' ? 'text-white/60' : 'text-[#B0A89E]'}`}>
-                  {formatTime(m.created_at)}
-                  {m.mode && ` · ${m.mode}`}
+                <div
+                  className={`max-w-[75%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                    m.role === 'user'
+                      ? 'bg-[#2C3E50] text-white rounded-br-md'
+                      : 'bg-white text-[#3D3832] rounded-bl-md border border-[#E8E4DF]'
+                  }`}
+                >
+                  <div className="whitespace-pre-wrap">{m.content}</div>
+                  <div className={`text-xs mt-1 ${m.role === 'user' ? 'text-white/60' : 'text-[#B0A89E]'}`}>
+                    {formatTime(m.created_at)}
+                    {m.mode && ` · ${m.mode}`}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
 
           {sending && (
             <div className="flex justify-start">
@@ -246,7 +267,7 @@ export default function TreeHole() {
           )}
 
           {hotlineAlert && (
-            <div className="flex justify-center">
+            <div className="flex justify-center" role="alert">
               <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700 max-w-md text-center">
                 <div className="font-medium mb-1">如果你正在经历困难时刻，请知道有人可以帮助你：</div>
                 <div>全国心理援助热线：400-161-9995</div>
