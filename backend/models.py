@@ -189,3 +189,49 @@ class SmsCode(Base):
     expires_at = Column(DateTime, nullable=False)
     used = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class TreeHoleSession(Base):
+    __tablename__ = "treehole_sessions"
+    __table_args__ = (
+        Index("ix_treehole_sessions_user_id", "user_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(100), default="")
+    current_mode = Column(String(10), default="倾听")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    messages = relationship("TreeHoleMessage", back_populates="session", cascade="all, delete-orphan", order_by="TreeHoleMessage.created_at")
+
+
+class TreeHoleMessage(Base):
+    __tablename__ = "treehole_messages"
+    __table_args__ = (
+        Index("ix_treehole_messages_session_id", "session_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id = Column(UUID(as_uuid=True), ForeignKey("treehole_sessions.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(10), nullable=False)  # "user" | "assistant"
+    content = Column(Text, default="")
+    mode = Column(String(10), nullable=True)  # only for user messages
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    session = relationship("TreeHoleSession", back_populates="messages")
+
+
+class TreeHoleUserProfile(Base):
+    __tablename__ = "treehole_user_profiles"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False)
+    basic_info = Column(JSON, default=dict)
+    emotion_patterns = Column(JSON, default=dict)
+    key_events = Column(JSON, default=list)
+    interaction_prefs = Column(JSON, default=dict)
+    growth_trajectory = Column(JSON, default=list)
+    profile_summary = Column(Text, default="")
+    last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
